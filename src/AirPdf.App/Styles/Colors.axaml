@@ -103,4 +103,18 @@
   <FontFamily x:Key="AppFontFamily">Inter, Segoe UI, Microsoft YaHei UI, Noto Sans CJK SC, PingFang SC, sans-serif</FontFamily>
   <CornerRadius x:Key="CardCornerRadius">14</CornerRadius>
   <CornerRadius x:Key="SmallCornerRadius">9</CornerRadius>
+
+  <!--
+    Scrollbar pill. One neutral grey works on the warm chrome and on the white page the
+    bar floats over, so the thumb does not change colour between light and dark theme.
+    The scrollbar is 16 wide; the pill is centred inside it, which leaves three pixels
+    of hover/drag area on each side without changing the layout.
+  -->
+  <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#8E8E8E" />
+  <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#6B6B6B" />
+  <SolidColorBrush x:Key="ScrollBarThumbPressedBrush" Color="#4F4F4F" />
+  <SolidColorBrush x:Key="ScrollBarThumbBorderBrush" Color="#00000000" />
+  <Thickness x:Key="ScrollBarThumbBorderThickness">0</Thickness>
+  <x:Double x:Key="ScrollBarThumbThickness">10</x:Double>
+  <CornerRadius x:Key="ScrollBarThumbCornerRadius">5</CornerRadius>
 </ResourceDictionary>

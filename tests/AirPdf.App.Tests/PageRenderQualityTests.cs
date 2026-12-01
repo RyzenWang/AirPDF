@@ -40,6 +40,10 @@ public sealed class PageRenderQualityTests
 
         Assert.Equal(BitmapInterpolationMode.HighQuality, page.BitmapInterpolationMode);
         Assert.True(page.Image!.PixelSize.Width > reducedWidth);
+
+        // 0.80 of the display width, not the old 0.65: the reduced bitmap has to stay
+        // close enough to full size that a 150% display does not read as a soft page.
+        Assert.InRange(reducedWidth / (double)page.Image!.PixelSize.Width, 0.70, 0.90);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, string description)

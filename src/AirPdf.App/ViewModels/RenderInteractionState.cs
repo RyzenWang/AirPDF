@@ -9,7 +9,11 @@ namespace AirPdf.App.ViewModels;
 /// </summary>
 public sealed class RenderInteractionState : IDisposable
 {
-    private static readonly TimeSpan QuietDelay = TimeSpan.FromMilliseconds(220);
+    // 120 ms rather than 220 ms: the refine that follows a scroll is what makes a page
+    // sharp, and waiting another fifth of a second after the reader has stopped is what
+    // made "blurry, then clear" readable. The timer is restarted on every scroll tick, so
+    // a shorter window does not fire in the middle of a continuous scroll.
+    private static readonly TimeSpan QuietDelay = TimeSpan.FromMilliseconds(120);
 
     private readonly DispatcherTimer _timer;
     private volatile bool _isInteracting;

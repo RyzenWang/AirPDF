@@ -632,36 +632,45 @@
               BorderBrush="{DynamicResource BorderBrush}"
               BorderThickness="0,0,1,0">
         <Grid RowDefinitions="Auto,*">
-          <Grid Margin="15,13,12,8" ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="8">
-              <TextBlock Text="{DynamicResource L.Navigate}" Classes="eyebrow" />
-              <StackPanel Orientation="Horizontal" Spacing="2">
-                <Button Classes="tab"
-                        Classes.active="{Binding IsPagesTabSelected}"
-                        Content="{DynamicResource L.Pages}"
-                        Command="{Binding ShowPagesTabCommand}" />
-                <Button Classes="tab"
-                        Classes.active="{Binding IsContentsTabSelected}"
-                        Content="{DynamicResource L.Contents}"
-                        Command="{Binding ShowContentsTabCommand}" />
-                <Button Classes="tab"
-                        Classes.active="{Binding IsBookmarksTabSelected}"
-                        Content="{DynamicResource L.Bookmarks}"
-                        Command="{Binding ShowBookmarksTabCommand}" />
-                <Button Classes="tab"
-                        Classes.active="{Binding IsAnnotationsTabSelected}"
-                        Content="{DynamicResource L.MarkupTab}"
-                        Command="{Binding ShowAnnotationsTabCommand}" />
-              </StackPanel>
+          <!-- Two rows, not one: the collapse button used to share the tab row's
+               Grid column, so the fourth tab (Markup) ran underneath it and was cut
+               off by the sidebar edge whenever the labels were wide enough. The
+               chevron now owns the label row and the tabs get the full width. -->
+          <Grid Margin="15,12,12,8" RowDefinitions="Auto,Auto">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="{DynamicResource L.Navigate}"
+                         Classes="eyebrow"
+                         VerticalAlignment="Center" />
+              <Button Grid.Column="1"
+                      Classes="icon sidebarCollapse"
+                      Command="{Binding ToggleSidebarCommand}"
+                      AutomationProperties.Name="{DynamicResource L.HideSidebar}"
+                      ToolTip.Tip="{DynamicResource L.HideSidebar}">
+                <Path Classes="icon small" Data="{StaticResource IconChevronLeft}" />
+              </Button>
+            </Grid>
+
+            <StackPanel Grid.Row="1"
+                        Orientation="Horizontal"
+                        Spacing="2"
+                        Margin="0,3,0,0">
+              <Button Classes="tab"
+                      Classes.active="{Binding IsPagesTabSelected}"
+                      Content="{DynamicResource L.Pages}"
+                      Command="{Binding ShowPagesTabCommand}" />
+              <Button Classes="tab"
+                      Classes.active="{Binding IsContentsTabSelected}"
+                      Content="{DynamicResource L.Contents}"
+                      Command="{Binding ShowContentsTabCommand}" />
+              <Button Classes="tab"
+                      Classes.active="{Binding IsBookmarksTabSelected}"
+                      Content="{DynamicResource L.Bookmarks}"
+                      Command="{Binding ShowBookmarksTabCommand}" />
+              <Button Classes="tab"
+                      Classes.active="{Binding IsAnnotationsTabSelected}"
+                      Content="{DynamicResource L.MarkupTab}"
+                      Command="{Binding ShowAnnotationsTabCommand}" />
             </StackPanel>
-            <Button Grid.Column="1"
-                    Classes="icon"
-                    Command="{Binding ToggleSidebarCommand}"
-                    AutomationProperties.Name="{DynamicResource L.HideSidebar}"
-                    ToolTip.Tip="{DynamicResource L.HideSidebar}"
-                    VerticalAlignment="Top">
-              <Path Classes="icon small" Data="{StaticResource IconChevronLeft}" />
-            </Button>
           </Grid>
 
           <Grid Grid.Row="1">

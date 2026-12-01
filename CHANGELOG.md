@@ -4,6 +4,25 @@ All notable changes to AirPDF are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning once it reaches 1.0.
 
+## [Unreleased]
+
+### Changed
+
+- Vertical scrollbars keep a constant 10 dp thumb in every state instead of a 2 dp
+  hairline that swelled to the full 16 dp gutter on hover. Hover and press now change
+  only the colour; the 16 dp hit area is unchanged, and the thumb stays visible on both
+  the warm chrome and the white page it floats over.
+- Scrolling renders newly revealed pages at 80% of the display width (was 65%) and
+  refines them 120 ms after the last scroll (was 220 ms), without the extra 90 ms
+  debounce. The upscale drops from 1.54x to 1.25x, and the sharp bitmap arrives about
+  180 ms sooner on a 150% display.
+
+### Fixed
+
+- The sidebar's navigation tabs no longer run under the collapse button: the chevron
+  moved to the NAVIGATE row, so Pages / Outline / Bookmarks / Markup fit the rail
+  instead of Markup being clipped at its edge.
+
 ## [0.9.1] - 2026-11-27
 
 ### Added

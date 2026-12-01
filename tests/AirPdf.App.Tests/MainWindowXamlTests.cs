@@ -268,7 +268,11 @@ public sealed class MainWindowXamlTests : IDisposable
             "TextControlBackground", "TextControlBackgroundPointerOver",
             "TextControlBackgroundFocused", "TextControlBorderBrush",
             "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused",
-            "TextControlForeground"
+            "TextControlForeground",
+            // The scrollbar floats over a white page as well as the black chrome, so its
+            // palette cannot fall through to the light one.
+            "ScrollBarThumbBrush", "ScrollBarThumbHoverBrush", "ScrollBarThumbPressedBrush",
+            "ScrollBarThumbBorderBrush", "ScrollBarThumbBorderThickness"
         ];
 
         foreach (var key in required)

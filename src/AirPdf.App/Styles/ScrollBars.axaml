@@ -1,0 +1,88 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    A scrollbar whose thumb keeps one thickness in every state.
+
+    Fluent's default bar is a 2dp hairline that swells to the full 16dp gutter - track,
+    arrow buttons and all - as soon as the pointer is over it. That makes the bar hard to
+    find and hard to grab at rest, and then lays a wide legacy-looking strip over the
+    document once the pointer does find it. These themes keep the 16dp gutter (so the
+    layout and drag target do not change) and draw a constant 10dp pill inside it: hover
+    and press only change the colour.
+
+    Vertical only for now. The horizontal bar is the tab strip's 4dp hairline, which is
+    capped separately in Controls.axaml and should stay a hairline.
+  -->
+  <ControlTheme x:Key="AppScrollBarPageButton" TargetType="RepeatButton">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <!-- Still hit-testable, so clicking the track pages through the document. -->
+          <Border Background="Transparent" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </ControlTheme>
+
+  <ControlTheme x:Key="AppScrollBarThumb" TargetType="Thumb">
+    <Setter Property="Background" Value="{DynamicResource ScrollBarThumbBrush}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}"
+                  BorderBrush="{DynamicResource ScrollBarThumbBorderBrush}"
+                  BorderThickness="{DynamicResource ScrollBarThumbBorderThickness}"
+                  CornerRadius="{DynamicResource ScrollBarThumbCornerRadius}"
+                  HorizontalAlignment="Center"
+                  Width="{DynamicResource ScrollBarThumbThickness}" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border">
+      <Setter Property="Background" Value="{DynamicResource ScrollBarThumbHoverBrush}" />
+    </Style>
+    <Style Selector="^:pressed /template/ Border">
+      <Setter Property="Background" Value="{DynamicResource ScrollBarThumbPressedBrush}" />
+    </Style>
+    <Style Selector="^:disabled /template/ Border">
+      <Setter Property="Opacity" Value="0.4" />
+    </Style>
+  </ControlTheme>
+
+  <ControlTheme x:Key="AppScrollBar" TargetType="ScrollBar">
+    <Setter Property="MinWidth" Value="16" />
+    <Setter Property="MinHeight" Value="16" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <Grid Background="Transparent">
+            <Track Name="PART_Track"
+                   Orientation="{TemplateBinding Orientation}"
+                   Minimum="{TemplateBinding Minimum}"
+                   Maximum="{TemplateBinding Maximum}"
+                   Value="{TemplateBinding Value, Mode=TwoWay}"
+                   ViewportSize="{TemplateBinding ViewportSize}"
+                   IsDirectionReversed="True">
+              <Track.DecreaseButton>
+                <RepeatButton Name="PART_PageUpButton"
+                              Theme="{DynamicResource AppScrollBarPageButton}"
+                              Focusable="False" />
+              </Track.DecreaseButton>
+              <Track.IncreaseButton>
+                <RepeatButton Name="PART_PageDownButton"
+                              Theme="{DynamicResource AppScrollBarPageButton}"
+                              Focusable="False" />
+              </Track.IncreaseButton>
+              <Thumb Name="PART_Thumb"
+                     Theme="{DynamicResource AppScrollBarThumb}"
+                     Width="16"
+                     MinHeight="28" />
+            </Track>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </ControlTheme>
+</ResourceDictionary>
