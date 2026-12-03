@@ -449,40 +449,9 @@ public sealed class EndToEndTests : IDisposable
     }
 
     /// <summary>
-    /// The text tool's entry points are hidden until its placement behaviour is reworked, and
-    /// this fails on purpose when they come back: re-enabling it should be a deliberate change.
-    /// </summary>
-    [AvaloniaFact]
-    public async Task TextModeEntryPoints_AreHidden()
-    {
-        var document = await OpenSampleAsync();
-        await WaitAsync(() => document.Pages.Count > 0);
-
-        var toolbarButton = _window.FindControl<Button>("TextToolButton");
-        Assert.NotNull(toolbarButton);
-        Assert.False(toolbarButton!.IsVisible);
-
-        var pageList = _window.FindControl<PdfPageList>("PagesList");
-        Assert.NotNull(pageList);
-        var menu = pageList!.ContextMenu;
-        Assert.NotNull(menu);
-
-        // The headers are DynamicResources, so they only resolve once the menu is opened.
-        menu!.Open(pageList);
-        Dispatcher.UIThread.RunJobs();
-
-        var addText = menu.Items.OfType<MenuItem>()
-            .FirstOrDefault(item => Equals(item.Header, _services.Localization.T("L.AddText")));
-        Assert.NotNull(addText);
-        Assert.False(addText!.IsVisible);
-        menu.Close();
-    }
-
-    /// <summary>
     /// The whole placement path through the real window: the page menu arms text mode, a click on
     /// the page opens the inline editor there, and Escape writes the annotation. The mode is
-    /// sticky, so it stays armed afterwards. The menu item is hidden for now, but the interaction
-    /// behind it is kept working for when it returns.
+    /// sticky, so it stays armed afterwards.
     /// </summary>
     [AvaloniaFact]
     public async Task PageMenuAddText_PlacesTextWhereThePageIsClicked()
@@ -725,6 +694,37 @@ public sealed class EndToEndTests : IDisposable
         Assert.True(
             Math.Abs(fractionAfter.X - fractionBefore.X) < 0.01 && Math.Abs(fractionAfter.Y - fractionBefore.Y) < 0.01,
             $"the editor sits at {fractionAfter.X:0.###},{fractionAfter.Y:0.###} of the page, was {fractionBefore.X:0.###},{fractionBefore.Y:0.###}");
+    }
+
+    /// <summary>
+    /// The text tool is offered: its toolbar button shows while a document is open, and the page
+    /// menu carries the Add text item. Hiding either of them again should be a deliberate change.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task TextModeEntryPoints_AreOffered()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 0);
+
+        var toolbarButton = _window.FindControl<Button>("TextToolButton");
+        Assert.NotNull(toolbarButton);
+        await WaitAsync(() => toolbarButton!.IsVisible, 5_000);
+        Assert.True(toolbarButton!.IsVisible);
+
+        var pageList = _window.FindControl<PdfPageList>("PagesList");
+        Assert.NotNull(pageList);
+        var menu = pageList!.ContextMenu;
+        Assert.NotNull(menu);
+
+        // The headers are DynamicResources, so they only resolve once the menu is opened.
+        menu!.Open(pageList);
+        Dispatcher.UIThread.RunJobs();
+
+        var addText = menu.Items.OfType<MenuItem>()
+            .FirstOrDefault(item => Equals(item.Header, _services.Localization.T("L.AddText")));
+        Assert.NotNull(addText);
+        Assert.True(addText!.IsVisible);
+        menu.Close();
     }
 
     /// <summary>A second Escape, with no editor open, is the only way out of the sticky mode.</summary>

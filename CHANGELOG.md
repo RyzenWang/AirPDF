@@ -24,6 +24,11 @@ semantic versioning once it reaches 1.0.
   editing. Before, the press started a new box on top of it.
 - The editor's line pitch is the one the annotation is written with: 1.25 times the font size.
 
+### Changed
+
+- The text annotation tool is offered again: its toolbar button and the page menu's **Add text**
+  item are visible while a document is open.
+
 ## [0.9.1] - 2026-11-27
 
 ### Added
