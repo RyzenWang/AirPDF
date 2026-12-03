@@ -1554,6 +1554,12 @@ public partial class MainWindow : Window
 
         RebuildPageLayout();
 
+        // The draft is placed against its page, which the zoom has just resized.
+        if (IsTextDraftOpen)
+        {
+            Dispatcher.UIThread.Post(LayoutTextEditor, DispatcherPriority.Loaded);
+        }
+
         // A markup jump can race the final fit-width calculation on a very large document.
         // If the zoom changes under it, the old offset no longer points at the page that was
         // laid out; redo the markup navigation against the new layout instead of restoring
@@ -1890,6 +1896,13 @@ public partial class MainWindow : Window
     }
     private void OnPagesScrollChanged(object? sender, EventArgs e)
     {
+        // An open draft follows its page however the list moved, including the scrolls that the
+        // sync suppression below ignores while a tab is being swapped or the layout rebuilt.
+        if (IsTextDraftOpen)
+        {
+            Dispatcher.UIThread.Post(LayoutTextEditor, DispatcherPriority.Loaded);
+        }
+
         if (_suppressScrollSync || !_viewModel.IsDocumentOpen)
         {
             return;
@@ -3193,7 +3206,21 @@ public partial class MainWindow : Window
     private static readonly double[] TextSizePresets = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48];
     private static readonly Cursor HiddenCursor = new(StandardCursorType.None);
 
-    private PdfPageView? _textEditorPage;
+    /// <summary>
+    /// The page the open draft belongs to, or 0 when no draft is open. The draft lives in page
+    /// coordinates rather than on the screen, so it moves with its page and can be written even when
+    /// the list has recycled that page's view.
+    /// </summary>
+    private int _textDraftPage;
+
+    /// <summary>
+    /// Where the draft box sits on its page, as a normalized display rectangle. It is updated from the
+    /// editor's own layout whenever the editor is measured, so committing writes what the reader saw.
+    /// </summary>
+    private PdfSearchRect _textDraftBox;
+
+    /// <summary>True while a draft is open, including while it is parked because its page is off screen.</summary>
+    private bool IsTextDraftOpen => _textDraftPage != 0;
     private bool _textColourPicked;
 
     /// <summary>Menu item: toggles the sticky text mode.</summary>
@@ -3296,7 +3323,7 @@ public partial class MainWindow : Window
 
     private void UpdateTextGhost(PointerEventArgs e)
     {
-        if (!_viewModel.IsTextMode || TextEditor.IsVisible)
+        if (!_viewModel.IsTextMode || IsTextDraftOpen)
         {
             HideTextGhost();
             return;
@@ -3351,7 +3378,7 @@ public partial class MainWindow : Window
     /// <summary>In text mode the ghost is the cursor, so the arrow gets out of the way.</summary>
     private void UpdateTextCursor(bool overPage)
     {
-        var wanted = overPage && _viewModel.IsTextMode && !TextEditor.IsVisible
+        var wanted = overPage && _viewModel.IsTextMode && !IsTextDraftOpen
             ? HiddenCursor
             : null;
         if (!ReferenceEquals(PagesList.Cursor, wanted))
@@ -3376,23 +3403,30 @@ public partial class MainWindow : Window
             return;
         }
 
+        // The list can recycle the view while the rotation is read; then the press no longer
+        // belongs to the page it was made on.
+        if (!ReferenceEquals(pageView.DataContext, page))
+        {
+            return;
+        }
+
         var x = Math.Clamp(inPage.X, 0, Math.Max(0, pageView.Bounds.Width - 8));
         var y = Math.Clamp(inPage.Y, 0, Math.Max(0, pageView.Bounds.Height - 8));
         ApplyContrastingTextColour(pageView, x, y);
-        OpenTextEditor(pageView, x, y, string.Empty, isReedit: false);
+        OpenTextEditor(pageView, x, y, string.Empty, initialBox: null, isReedit: false);
     }
 
     /// <summary>
-    /// Double-click on an existing text annotation reopens the editor over it. Only the text
-    /// annotation is claimed; a double-click anywhere else keeps the normal word selection.
+    /// Opens the editor over the text annotation under <paramref name="inPage"/>, if there is one,
+    /// so that it can be rewritten. Returns false when the point is not on a text annotation.
     /// </summary>
-    private async Task TryBeginReeditAsync(PdfPageView pageView, Point inPage)
+    private async Task<bool> TryBeginReeditAsync(PdfPageView pageView, Point inPage)
     {
         if (pageView.DataContext is not PageViewModel page ||
             pageView.Bounds.Width <= 0 ||
             pageView.Bounds.Height <= 0)
         {
-            return;
+            return false;
         }
 
         var x = inPage.X / pageView.Bounds.Width;
@@ -3400,15 +3434,20 @@ public partial class MainWindow : Window
 
         if (await _viewModel.FindTextAnnotationAsync(page.Number, x, y) is not { } hit)
         {
-            return;
+            return false;
+        }
+
+        if (!ReferenceEquals(pageView.DataContext, page))
+        {
+            return true;
         }
 
         if (!await _viewModel.BeginReeditAsync(hit.Text))
         {
-            return;
+            return true;
         }
 
-        // The double-click also selected a word under the annotation; the editor owns the spot now.
+        // The press also selected a word under the annotation; the editor owns the spot now.
         _viewModel.ClearTextSelection();
 
         OpenTextEditor(
@@ -3416,37 +3455,59 @@ public partial class MainWindow : Window
             hit.Display.X * pageView.Bounds.Width,
             hit.Display.Y * pageView.Bounds.Height,
             hit.Text.Text,
+            hit.Display,
             isReedit: true);
+        return true;
     }
 
+    /// <summary>
+    /// A press in text mode on an existing text annotation reopens that annotation for editing;
+    /// anywhere else it starts a new piece of text. Text mode is sticky, so without this the press
+    /// always started a new box, and a new box on top of the words only hides them.
+    /// </summary>
+    private async Task BeginTextOrReeditAsync(PdfPageView pageView, Point inPage)
+    {
+        if (!await TryBeginReeditAsync(pageView, inPage))
+        {
+            await BeginTextAtAsync(pageView, inPage);
+        }
+    }
+
+    /// <summary>
+    /// Opens the draft over a page. The draft is recorded in page coordinates, so it can be placed
+    /// again after the page moves, and committed without the page's view.
+    /// </summary>
     private void OpenTextEditor(
         PdfPageView pageView,
         double pageX,
         double pageY,
         string text,
+        PdfSearchRect? initialBox,
         bool isReedit)
     {
-        if (pageView.TranslatePoint(new Point(0, 0), TextLayer) is not { } origin)
+        if (pageView.DataContext is not PageViewModel page ||
+            pageView.Bounds.Width <= 0 ||
+            pageView.Bounds.Height <= 0 ||
+            pageView.TranslatePoint(new Point(0, 0), TextLayer) is null)
         {
             return;
         }
 
-        _textEditorPage = pageView;
         HideTextGhost();
+        _textDraftPage = page.Number;
+        _textDraftBox = initialBox ?? new PdfSearchRect(
+            Math.Clamp(pageX / pageView.Bounds.Width, 0, 1),
+            Math.Clamp(pageY / pageView.Bounds.Height, 0, 1),
+            0.001,
+            0.001);
 
         if (!isReedit)
         {
             _viewModel.BeginTextEditing();
         }
 
-        var minWidth = 60 * (96.0 / 72.0) * _viewModel.Zoom;
         TextEditor.Text = text;
-        TextEditor.MinWidth = minWidth;
-        TextEditor.MaxWidth = Math.Max(minWidth, pageView.Bounds.Width - pageX - 6);
         TextEditor.IsVisible = true;
-        Canvas.SetLeft(TextEditor, origin.X + pageX);
-        Canvas.SetTop(TextEditor, origin.Y + pageY);
-
         TextFormatBar.IsVisible = true;
         LayoutTextEditor();
 
@@ -3455,12 +3516,22 @@ public partial class MainWindow : Window
         UpdateTextCursor(overPage: false);
     }
 
+    /// <summary>Closes the draft: hides the editor and forgets its page. Nothing is written.</summary>
     private void HideTextEditorChrome()
+    {
+        ParkTextEditor();
+        _textDraftPage = 0;
+        _viewModel.IsTextEditing = false;
+    }
+
+    /// <summary>
+    /// Hides the editor while its page is off screen. The draft stays open and comes back with its
+    /// page, and its words are kept, so nothing is lost while it is parked.
+    /// </summary>
+    private void ParkTextEditor()
     {
         TextEditor.IsVisible = false;
         TextFormatBar.IsVisible = false;
-        _textEditorPage = null;
-        _viewModel.IsTextEditing = false;
     }
 
     private void CloseTextEditor(bool discard)
@@ -3474,52 +3545,99 @@ public partial class MainWindow : Window
         UpdateTextCursor(overPage: false);
     }
 
+    /// <summary>The overlay changed size, so the page under an open draft may have moved.</summary>
+    private void OnTextLayerSizeChanged(object? sender, SizeChangedEventArgs e) => LayoutTextEditor();
+
+    /// <summary>The realised view of a page, or null while the page is scrolled out of the list.</summary>
+    private PdfPageView? FindPageViewForNumber(int pageNumber) =>
+        PagesList.GetVisualDescendants()
+            .OfType<PdfPageView>()
+            .FirstOrDefault(view => view.DataContext is PageViewModel page &&
+                                    page.Number == pageNumber &&
+                                    view.Bounds.Width > 0);
+
+    private static bool Moved(double current, double target) =>
+        double.IsNaN(current) || Math.Abs(current - target) > 0.5;
+
     private void OnTextEditorSizeChanged(object? sender, SizeChangedEventArgs e) => LayoutTextEditor();
 
     /// <summary>
-    /// Keeps the editor inside the page and the format bar near it. Driven by SizeChanged rather
-    /// than a layout-updated handler: moving the editor cannot change its size, so this settles
-    /// in one pass instead of looping.
+    /// Places the open draft on its page and keeps it inside the page. The draft is anchored in
+    /// page coordinates, so scrolling and zooming move it with the page. While its page is scrolled
+    /// out of the list there is nothing to place it against, so it is parked and comes back with it.
     /// </summary>
     private void LayoutTextEditor()
     {
-        if (!TextEditor.IsVisible || _textEditorPage is not { } pageView ||
-            pageView.TranslatePoint(new Point(0, 0), TextLayer) is not { } origin)
+        if (!IsTextDraftOpen)
         {
             return;
         }
 
-        var left = Canvas.GetLeft(TextEditor);
-        var top = Canvas.GetTop(TextEditor);
-        var width = TextEditor.Bounds.Width;
-        var height = TextEditor.Bounds.Height;
+        var pageView = FindPageViewForNumber(_textDraftPage);
+        if (pageView is null ||
+            pageView.Bounds.Width <= 0 ||
+            pageView.Bounds.Height <= 0 ||
+            pageView.TranslatePoint(new Point(0, 0), TextLayer) is not { } origin)
+        {
+            ParkTextEditor();
+            return;
+        }
 
-        var minLeft = origin.X + 2;
-        var minTop = origin.Y + 2;
-        var maxRight = origin.X + pageView.Bounds.Width - 2;
-        var maxBottom = origin.Y + pageView.Bounds.Height - 2;
+        var pageWidth = pageView.Bounds.Width;
+        var pageHeight = pageView.Bounds.Height;
 
+        var minWidth = 60 * (96.0 / 72.0) * _viewModel.Zoom;
+        TextEditor.MinWidth = minWidth;
+        TextEditor.MaxWidth = Math.Max(minWidth, pageWidth - (_textDraftBox.X * pageWidth) - 6);
+
+        var wasParked = !TextEditor.IsVisible;
+        TextEditor.IsVisible = true;
+        TextFormatBar.IsVisible = true;
+
+        // Until the editor has been measured, the last known size stands in for it.
+        var measured = TextEditor.Bounds.Width > 0 && TextEditor.Bounds.Height > 0;
+        var width = measured ? TextEditor.Bounds.Width : _textDraftBox.Width * pageWidth;
+        var height = measured ? TextEditor.Bounds.Height : _textDraftBox.Height * pageHeight;
+
+        var left = origin.X + (_textDraftBox.X * pageWidth);
+        var top = origin.Y + (_textDraftBox.Y * pageHeight);
+
+        var maxRight = origin.X + pageWidth - 2;
+        var maxBottom = origin.Y + pageHeight - 2;
         if (left + width > maxRight)
         {
-            left = Math.Max(minLeft, maxRight - width);
+            left = Math.Max(origin.X + 2, maxRight - width);
         }
 
         if (top + height > maxBottom)
         {
-            top = Math.Max(minTop, maxBottom - height);
+            top = Math.Max(origin.Y + 2, maxBottom - height);
         }
 
-        if (Math.Abs(Canvas.GetLeft(TextEditor) - left) > 0.5)
+        if (Moved(Canvas.GetLeft(TextEditor), left))
         {
             Canvas.SetLeft(TextEditor, left);
         }
 
-        if (Math.Abs(Canvas.GetTop(TextEditor) - top) > 0.5)
+        if (Moved(Canvas.GetTop(TextEditor), top))
         {
             Canvas.SetTop(TextEditor, top);
         }
 
+        // The draft is remembered where it now sits, so committing writes what the reader sees.
+        _textDraftBox = new PdfSearchRect(
+            Math.Clamp((left - origin.X) / pageWidth, 0, 1),
+            Math.Clamp((top - origin.Y) / pageHeight, 0, 1),
+            Math.Clamp(width / pageWidth, 0.001, 1),
+            Math.Clamp(height / pageHeight, 0.001, 1));
+
         PositionTextFormatBar(origin, pageView, left, top, height);
+
+        if (wasParked)
+        {
+            TextEditor.Focus();
+            TextEditor.CaretIndex = TextEditor.Text?.Length ?? 0;
+        }
     }
 
     private void PositionTextFormatBar(
@@ -3546,27 +3664,30 @@ public partial class MainWindow : Window
         Canvas.SetTop(TextFormatBar, top);
     }
 
+    /// <summary>
+    /// Writes the open draft where it was last placed. The page is named by number and the box is
+    /// kept in page coordinates, so this works while the draft is parked, and does not depend on a
+    /// page view that the list may have recycled.
+    /// </summary>
     private async Task CommitTextFromEditorAsync()
     {
-        if (!TextEditor.IsVisible || _textEditorPage is not { } pageView ||
-            pageView.DataContext is not PageViewModel page ||
-            pageView.TranslatePoint(new Point(0, 0), TextLayer) is not { } origin ||
-            pageView.Bounds.Width <= 0 ||
-            pageView.Bounds.Height <= 0)
+        if (!IsTextDraftOpen)
         {
             return;
         }
 
-        var display = new PdfSearchRect(
-            Math.Clamp((Canvas.GetLeft(TextEditor) - origin.X) / pageView.Bounds.Width, 0, 1),
-            Math.Clamp((Canvas.GetTop(TextEditor) - origin.Y) / pageView.Bounds.Height, 0, 1),
-            Math.Clamp(TextEditor.Bounds.Width / pageView.Bounds.Width, 0.001, 1),
-            Math.Clamp(TextEditor.Bounds.Height / pageView.Bounds.Height, 0.001, 1));
+        if (TextEditor.IsVisible)
+        {
+            // Measure the editor as it is now, so that the box matches the words being committed.
+            LayoutTextEditor();
+        }
 
+        var page = _textDraftPage;
+        var box = _textDraftBox;
         var text = TextEditor.Text;
         HideTextEditorChrome();
 
-        await _viewModel.CommitTextAsync(page.Number, text, display);
+        await _viewModel.CommitTextAsync(page, text, box);
         UpdateTextCursor(overPage: false);
     }
 
@@ -3574,7 +3695,7 @@ public partial class MainWindow : Window
 
     private async void OnTextDeleteClick(object? sender, RoutedEventArgs e)
     {
-        if (!TextEditor.IsVisible)
+        if (!IsTextDraftOpen)
         {
             return;
         }
@@ -3668,7 +3789,7 @@ public partial class MainWindow : Window
 
         var source = e.Source as Visual;
 
-        if (TextEditor.IsVisible)
+        if (IsTextDraftOpen)
         {
             // The editor and its bar own their presses; marking those handled would stop the
             // TextBox from placing its caret.
@@ -3697,7 +3818,7 @@ public partial class MainWindow : Window
         if (new Rect(pageView.Bounds.Size).Contains(local))
         {
             e.Handled = true;
-            _ = BeginTextAtAsync(pageView, local);
+            _ = BeginTextOrReeditAsync(pageView, local);
         }
 
         return true;
@@ -3996,7 +4117,7 @@ public partial class MainWindow : Window
         {
             // Text mode owns Esc: it places what is typed, and leaves the mode when nothing is
             // being typed. That is the only way out of the sticky mode.
-            if (TextEditor.IsVisible)
+            if (IsTextDraftOpen)
             {
                 _ = CommitTextFromEditorAsync();
                 e.Handled = true;

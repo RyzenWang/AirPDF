@@ -577,6 +577,103 @@ public sealed class EndToEndTests : IDisposable
                           annotation.Detail == "Typed on the page");
     }
 
+    /// <summary>
+    /// The inline editor belongs to its page. When the page scrolls under it, the editor has to
+    /// move with the page: left where it was on the screen, the words land on a different part of
+    /// the page and the commit writes them there.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task TextEditor_MovesWithItsPageWhenThePageScrolls()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 1 && document.Pages[0].Image is not null);
+
+        var page = document.Pages[0];
+        var pageList = _window.FindControl<PdfPageList>("PagesList");
+        var layer = _window.FindControl<Canvas>("TextLayer");
+        var editor = _window.FindControl<TextBox>("TextEditor");
+        Assert.NotNull(pageList);
+        Assert.NotNull(layer);
+        Assert.NotNull(editor);
+
+        Assert.True(await document.BeginTextModeAsync());
+
+        await WaitAsync(() => FindPageView(page) is not null);
+        var view = FindPageView(page)!;
+        var click = view.TranslatePoint(new Point(view.Bounds.Width * 0.3, view.Bounds.Height * 0.3), _window);
+        Assert.NotNull(click);
+        _window.MouseDown(click!.Value, MouseButton.Left);
+        _window.MouseUp(click.Value, MouseButton.Left);
+        await WaitAsync(() => editor!.IsVisible, 5_000);
+
+        var before = EditorOffsetFromPage(page, layer!, editor!);
+
+        pageList!.ScrollToVerticalOffset(pageList.Viewer!.Offset.Y + 120);
+
+        // The draft is placed on a layout pass after the scroll, so wait for that pass to settle
+        // instead of for a fixed time. A draft that never follows its page runs out the deadline.
+        var after = before;
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        do
+        {
+            await Task.Delay(20);
+            Dispatcher.UIThread.RunJobs();
+            after = EditorOffsetFromPage(page, layer!, editor!);
+        }
+        while (DateTime.UtcNow < deadline &&
+               (Math.Abs(after.X - before.X) >= 1 || Math.Abs(after.Y - before.Y) >= 1));
+
+        Assert.True(
+            Math.Abs(after.X - before.X) < 1 && Math.Abs(after.Y - before.Y) < 1,
+            $"the editor moved {after.X - before.X:0.#},{after.Y - before.Y:0.#} px against its page");
+    }
+
+    /// <summary>The realised view of a page, or null while it is scrolled out of the list.</summary>
+    private PdfPageView? FindPageView(object page) =>
+        _window.GetVisualDescendants().OfType<PdfPageView>()
+            .FirstOrDefault(view => ReferenceEquals(view.DataContext, page) && view.Bounds.Width > 1);
+
+    /// <summary>The editor's canvas position measured from its page's top-left corner.</summary>
+    private Point EditorOffsetFromPage(object page, Canvas layer, TextBox editor)
+    {
+        var view = FindPageView(page);
+        Assert.NotNull(view);
+        var origin = view!.TranslatePoint(new Point(0, 0), layer);
+        Assert.NotNull(origin);
+        return new Point(Canvas.GetLeft(editor) - origin!.Value.X, Canvas.GetTop(editor) - origin.Value.Y);
+    }
+
+    /// <summary>
+    /// Text mode is sticky, so a press on the words of an existing note used to start a new box on
+    /// top of them, and the note could not be reopened without leaving the mode. A press on the
+    /// note reopens it for editing instead.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task TextMode_PressOnAnExistingNoteReopensIt()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 1 && document.Pages[0].Image is not null);
+
+        var page = document.Pages[0];
+        await WaitAsync(() => FindPageView(page) is not null);
+        var view = FindPageView(page)!;
+
+        Assert.True(await document.BeginTextModeAsync());
+        Assert.True(await document.CommitTextAsync(1, "Existing note", new AirPdf.Core.Models.PdfSearchRect(0.3, 0.3, 0.3, 0.06)));
+
+        var editor = _window.FindControl<TextBox>("TextEditor");
+        Assert.NotNull(editor);
+
+        var press = view.TranslatePoint(new Point(view.Bounds.Width * 0.35, view.Bounds.Height * 0.33), _window);
+        Assert.NotNull(press);
+        _window.MouseDown(press!.Value, MouseButton.Left);
+        _window.MouseUp(press.Value, MouseButton.Left);
+
+        await WaitAsync(() => editor!.IsVisible, 5_000);
+        Assert.True(document.IsReediting);
+        Assert.Equal("Existing note", editor.Text);
+    }
+
     /// <summary>A second Escape, with no editor open, is the only way out of the sticky mode.</summary>
     [AvaloniaFact]
     public async Task TextMode_LeavesWhenEscapeIsPressedWithNoEditorOpen()

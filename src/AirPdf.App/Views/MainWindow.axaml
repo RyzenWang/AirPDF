@@ -1042,7 +1042,8 @@
         <Canvas x:Name="TextLayer"
                 IsVisible="{Binding IsTextOverlayVisible}"
                 ClipToBounds="True"
-                ZIndex="48">
+                ZIndex="48"
+                SizeChanged="OnTextLayerSizeChanged">
           <Rectangle x:Name="TextGhostBox"
                      IsVisible="False"
                      IsHitTestVisible="False"
@@ -1085,6 +1086,7 @@
                    Padding="2"
                    MinHeight="0"
                    FontSize="{Binding TextFontSizePx}"
+                   LineHeight="{Binding TextLineHeightPx}"
                    Foreground="{Binding TextColor.Brush}"
                    CaretBrush="{DynamicResource AccentBrush}"
                    SelectionBrush="{DynamicResource AccentSoftBrush}"
