@@ -1117,42 +1117,52 @@
                         BorderThickness="1" />
                 <Button.Flyout>
                   <Flyout Placement="Bottom" Opened="OnTextPaletteOpened">
-                    <ItemsControl ItemsSource="{Binding Palette}" Width="172">
-                      <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                          <WrapPanel />
-                        </ItemsPanelTemplate>
-                      </ItemsControl.ItemsPanel>
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:MarkupColor">
-                          <Button Classes="swatch"
-                                  Margin="0,0,6,6"
-                                  Background="{Binding Brush}"
-                                  Tag="{Binding}"
-                                  AutomationProperties.Name="{Binding Name}"
-                                  Click="OnTextSwatchClick">
-                            <Panel Width="12" Height="12">
-                              <Path Classes="swatchCheck"
-                                    Data="{StaticResource IconCheck}"
-                                    Stroke="White"
-                                    StrokeThickness="3.2"
-                                    StrokeLineCap="Round"
-                                    StrokeJoin="Round"
-                                    Stretch="Uniform"
-                                    IsHitTestVisible="False" />
-                              <Path Classes="swatchCheck"
-                                    Data="{StaticResource IconCheck}"
-                                    Stroke="#151515"
-                                    StrokeThickness="1.7"
-                                    StrokeLineCap="Round"
-                                    StrokeJoin="Round"
-                                    Stretch="Uniform"
-                                    IsHitTestVisible="False" />
-                            </Panel>
-                          </Button>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <StackPanel Spacing="6">
+                      <ItemsControl ItemsSource="{Binding Palette}" Width="172">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <WrapPanel />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:MarkupColor">
+                            <Button Classes="swatch"
+                                    Margin="0,0,6,6"
+                                    Background="{Binding Brush}"
+                                    Tag="{Binding}"
+                                    AutomationProperties.Name="{Binding Name}"
+                                    Click="OnTextSwatchClick">
+                              <Panel Width="12" Height="12">
+                                <Path Classes="swatchCheck"
+                                      Data="{StaticResource IconCheck}"
+                                      Stroke="White"
+                                      StrokeThickness="3.2"
+                                      StrokeLineCap="Round"
+                                      StrokeJoin="Round"
+                                      Stretch="Uniform"
+                                      IsHitTestVisible="False" />
+                                <Path Classes="swatchCheck"
+                                      Data="{StaticResource IconCheck}"
+                                      Stroke="#151515"
+                                      StrokeThickness="1.7"
+                                      StrokeLineCap="Round"
+                                      StrokeJoin="Round"
+                                      Stretch="Uniform"
+                                      IsHitTestVisible="False" />
+                              </Panel>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <!-- One colour per annotation: saying so here is cheaper than the reader
+                           selecting a few words, picking a colour, and finding the whole note
+                           changed. -->
+                      <TextBlock x:Name="TextColourHint"
+                                 Text="{DynamicResource L.TextColourWholeNote}"
+                                 Classes="caption"
+                                 Width="172"
+                                 TextWrapping="Wrap" />
+                    </StackPanel>
                   </Flyout>
                 </Button.Flyout>
               </Button>

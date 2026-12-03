@@ -430,6 +430,37 @@ public sealed class MainWindowXamlTests : IDisposable
     }
 
     /// <summary>
+    /// A text note carries one colour, so picking a colour with a few words selected changes the
+    /// whole note. The palette says so, because finding that out by doing it reads as a bug.
+    /// </summary>
+    [AvaloniaFact]
+    public void TheTextPalette_SaysTheColourCoversTheWholeText()
+    {
+        var window = CreateWindow();
+
+        var hint = window.FindControl<TextBlock>("TextColourHint");
+        Assert.NotNull(hint);
+
+        // The line is a DynamicResource, so it only resolves once the flyout is open.
+        var button = window.FindControl<Button>("TextColorButton");
+        Assert.NotNull(button);
+        var flyout = Assert.IsType<Flyout>(button!.Flyout);
+        flyout.ShowAt(button);
+        Dispatcher.UIThread.RunJobs();
+
+        try
+        {
+            var expected = new LocalizationService().T("L.TextColourWholeNote");
+            Assert.False(string.IsNullOrWhiteSpace(expected));
+            Assert.Equal(expected, hint!.Text);
+        }
+        finally
+        {
+            flyout.Hide();
+        }
+    }
+
+    /// <summary>
     /// The live stroke is the same annotation the reader is about to commit, so its thickness
     /// binding has to follow the page's scale: a hard-coded 2 made the line jump when released.
     /// </summary>

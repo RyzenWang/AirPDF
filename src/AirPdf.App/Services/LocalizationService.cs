@@ -83,6 +83,7 @@ public sealed class LocalizationService : IDisposable
             ["L.TextDeleted"] = ("Text annotation deleted.", "已删除文字标注。"),
             ["L.TextRemoveAnnotation"] = ("Delete this annotation", "删除这条文字标注"),
             ["L.TextColourLabel"] = ("Text colour", "文字颜色"),
+            ["L.TextColourWholeNote"] = ("The colour applies to the whole text", "颜色作用于整段文字"),
             ["L.TextSizeLabel"] = ("Text size", "字号"),
             ["L.TextConfirm"] = ("Place the text", "放置文字"),
             ["L.TextRotatedUnsupported"] = ("This page is rotated, so text would be drawn sideways. Adding text is disabled here.", "此页旋转过，文字会显示成侧向文字，这里不能添加文字。"),
