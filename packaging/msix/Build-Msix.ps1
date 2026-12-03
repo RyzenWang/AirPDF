@@ -625,6 +625,19 @@ $checks += @{
     Detail = "$($iconBounds.Width)x$($iconBounds.Height) of 48x48"
 }
 
+# Windows paints a plate behind Square44x44Logo on the taskbar, in Start, in search
+# and in Alt+Tab, and that plate takes its colour from this attribute. With
+# "transparent" Windows fills it with the user's accent colour instead — the taskbar
+# button showed a bright blue square around the icon. The brand colour makes the plate
+# disappear into the artwork.
+$plateColour = $generatedManifest.SelectSingleNode('//uap:VisualElements/@BackgroundColor', $ns)
+$plateValue = if ($plateColour) { $plateColour.Value } else { '' }
+$checks += @{
+    Name   = 'icon plate colour'
+    Ok     = ($plateValue -ne '' -and $plateValue -ne 'transparent')
+    Detail = if ($plateValue -eq '') { 'missing' } else { $plateValue }
+}
+
 # The file-type icon is a single bitmap, so it has to fill a canvas big enough for
 # the largest view Explorer offers; anything smaller is pasted in unscaled and shows
 # up small and off-centre on the desktop.

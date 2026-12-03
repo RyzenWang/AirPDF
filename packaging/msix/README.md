@@ -40,6 +40,13 @@ baked into the file shows up as an icon that looks smaller than its neighbours. 
 medium tile, wide tile and splash screen are branded canvases instead and inset the
 mark on the paper background.
 
+Windows still draws a plate of its own behind the app-list icon on the taskbar, in Start,
+in search and in Alt+Tab. `uap:VisualElements/@BackgroundColor` decides what colour that
+plate is, and `transparent` does not mean "no plate": Windows fills it with the user's
+accent colour, which put a bright blue square around the icon. The manifest therefore
+carries the brand orange (`#E3563B`, the icon's own flat colour), so the plate blends into
+the artwork, and the build fails if that attribute goes back to `transparent`.
+
 The file type association is a separate path and needs a separate asset. The shell
 renders `uap:Logo` as one bitmap and does not resolve `targetsize` variants for it:
 pointing it at the 44px app-list logo made the `.pdf` arrow pasted unscaled into the
