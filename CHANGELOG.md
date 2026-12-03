@@ -4,6 +4,26 @@ All notable changes to AirPDF are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning once it reaches 1.0.
 
+## [Unreleased]
+
+### Fixed
+
+- A text annotation is written wrapped to the box the reader drew, and the box grows downwards when
+  the wrapped words need more room. Before, a line longer than its box was clipped to the box, so
+  the words past its edge were not drawn at all.
+- Text in plain ASCII is drawn with the standard Helvetica, which the file does not need to carry.
+  Before, every document that received a text annotation carried the whole CJK font, about 9 MB for
+  SimHei. Text that needs CJK still embeds a font that covers it.
+- The inline text editor stays on its page while the document scrolls or zooms. Before, it stayed
+  where it was on the screen, so the words were written at a different spot from the one the reader
+  clicked. An open editor whose page scrolls out of the list is parked, and it comes back with the
+  page.
+- Clearing the words of an existing text annotation and confirming removes the annotation, as the
+  bin does. Before, the editor closed and the old text stayed in the document.
+- In text mode, a press on the words of an existing text annotation reopens that annotation for
+  editing. Before, the press started a new box on top of it.
+- The editor's line pitch is the one the annotation is written with: 1.25 times the font size.
+
 ## [0.9.1] - 2026-11-27
 
 ### Added
