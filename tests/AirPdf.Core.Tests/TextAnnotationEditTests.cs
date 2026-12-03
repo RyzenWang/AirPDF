@@ -66,7 +66,7 @@ public sealed class TextAnnotationEditTests : IDisposable
 
         var written = await service.UpdateFreeTextAsync(path, existing, existing with { Bounds = newBox });
         Assert.NotNull(written);
-        Assert.Equal(1, (await service.GetFreeTextsAsync(path, 1)).Count);
+        Assert.Single(await service.GetFreeTextsAsync(path, 1));
 
         using var after = await service.RenderPageAsync(path, 1, RenderWidth);
         var oldInk = CountInk(after, oldBox) - oldBase;
