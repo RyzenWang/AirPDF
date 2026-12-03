@@ -401,6 +401,25 @@ $manifest = $manifest.Replace('{{VERSION}}', $Version)
 $manifest = $manifest.Replace('{{ARCH}}', $Architecture)
 Set-Content -Path (Join-Path $layoutDirectory 'AppxManifest.xml') -Value $manifest -Encoding utf8
 
+# Windows resolves the qualified icon assets — targetsize-N and the altform-unplated
+# variants — only through the package's resource index. A package without resources.pri
+# falls back to the unqualified Square44x44Logo.png drawn on a plate coloured by
+# uap:VisualElements/@BackgroundColor, which is what squared off the app's icon on the
+# taskbar and filled its rounded corners with the accent colour.
+Write-Step 'Indexing resources'
+$makePri = Resolve-BuildTools -ToolName 'makepri'
+$priConfig = Join-Path $outputDirectory 'priconfig.xml'
+$priOutput = Join-Path $layoutDirectory 'resources.pri'
+if (Test-Path $priOutput) { Remove-Item $priOutput -Force }
+
+& $makePri createconfig /cf $priConfig /dq en-US /o
+if ($LASTEXITCODE -ne 0) { throw "makepri createconfig failed with exit code $LASTEXITCODE." }
+
+& $makePri new /pr $layoutDirectory /cf $priConfig /of $priOutput /o
+if ($LASTEXITCODE -ne 0) { throw "makepri new failed with exit code $LASTEXITCODE." }
+if (-not (Test-Path $priOutput)) { throw 'makepri did not produce resources.pri.' }
+Write-Host ("  resources.pri {0:N0} bytes" -f (Get-Item $priOutput).Length)
+
 Write-Step 'Packing'
 $packageName = "AirPDF-$Version-$Architecture.msix"
 $packagePath = Join-Path $outputDirectory $packageName
@@ -625,17 +644,40 @@ $checks += @{
     Detail = "$($iconBounds.Width)x$($iconBounds.Height) of 48x48"
 }
 
-# Windows paints a plate behind Square44x44Logo on the taskbar, in Start, in search
-# and in Alt+Tab, and that plate takes its colour from this attribute. With
-# "transparent" Windows fills it with the user's accent colour instead — the taskbar
-# button showed a bright blue square around the icon. The brand colour makes the plate
-# disappear into the artwork.
+# With the resource index in place Windows draws the unplated icon and no plate appears.
+# The plate is still a fallback on surfaces that do not resolve the index, and this
+# attribute is its colour: "transparent" hands it to the user's accent colour, which is
+# the bright blue square the taskbar showed. The brand colour keeps any such plate quiet.
 $plateColour = $generatedManifest.SelectSingleNode('//uap:VisualElements/@BackgroundColor', $ns)
 $plateValue = if ($plateColour) { $plateColour.Value } else { '' }
 $checks += @{
     Name   = 'icon plate colour'
     Ok     = ($plateValue -ne '' -and $plateValue -ne 'transparent')
     Detail = if ($plateValue -eq '') { 'missing' } else { $plateValue }
+}
+
+# The index is what lets Windows pick the targetsize and altform-unplated assets. Without
+# it the shell falls back to the unqualified icon on a plate, so a package that ships the
+# variants but loses the index looks exactly like a package that never had them.
+$priPath = Join-Path $verifyDirectory 'resources.pri'
+$priExists = Test-Path $priPath
+$checks += @{
+    Name   = 'resource index'
+    Ok     = $priExists
+    Detail = if ($priExists) { "$([math]::Round((Get-Item $priPath).Length / 1KB, 1)) KB" } else { 'missing' }
+}
+
+if ($priExists) {
+    $dumpPath = Join-Path $outputDirectory 'pri-dump.xml'
+    if (Test-Path $dumpPath) { Remove-Item $dumpPath -Force }
+    & $makePri dump /if $priPath /of $dumpPath /o | Out-Null
+    $dump = if (Test-Path $dumpPath) { Get-Content $dumpPath -Raw } else { '' }
+    $unplatedEntries = ([regex]::Matches($dump, 'altform-unplated')).Count
+    $checks += @{
+        Name   = 'unplated icon variants indexed'
+        Ok     = ($unplatedEntries -gt 0)
+        Detail = "$unplatedEntries entries"
+    }
 }
 
 # The file-type icon is a single bitmap, so it has to fill a canvas big enough for

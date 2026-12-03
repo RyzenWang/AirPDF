@@ -30,9 +30,12 @@ semantic versioning once it reaches 1.0.
 - A note that is being re-edited is no longer drawn on the page under the editor, so its words
   appear once instead of twice at slightly different positions. The annotation is only kept off
   the screen while the editor is open: committing, cancelling or saving puts it back.
-- The plate Windows draws behind the app icon uses the brand colour. The manifest said
-  `BackgroundColor="transparent"`, which makes Windows fill that plate with the user's accent
-  colour, so the taskbar button showed a blue square around the icon instead of the icon alone.
+- The package carries a resource index. Without `resources.pri` Windows cannot resolve the
+  `targetsize` and `altform-unplated` icon variants, so it drew the unqualified icon on a plate: the
+  taskbar squared off the app icon and filled its rounded corners with the user's accent colour. The
+  build now generates the index and fails if it is missing or has no unplated entries.
+- Any plate that still appears uses the brand colour instead of the accent colour: the manifest said
+  `BackgroundColor="transparent"`, which Windows fills with the accent colour.
 
 ### Changed
 

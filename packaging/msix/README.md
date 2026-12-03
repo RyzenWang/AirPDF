@@ -40,12 +40,17 @@ baked into the file shows up as an icon that looks smaller than its neighbours. 
 medium tile, wide tile and splash screen are branded canvases instead and inset the
 mark on the paper background.
 
-Windows still draws a plate of its own behind the app-list icon on the taskbar, in Start,
-in search and in Alt+Tab. `uap:VisualElements/@BackgroundColor` decides what colour that
-plate is, and `transparent` does not mean "no plate": Windows fills it with the user's
-accent colour, which put a bright blue square around the icon. The manifest therefore
-carries the brand orange (`#E3563B`, the icon's own flat colour), so the plate blends into
-the artwork, and the build fails if that attribute goes back to `transparent`.
+The pack has to carry a resource index. Windows resolves `targetsize-N` and the
+`altform-unplated` variants through `resources.pri`; a package without it silently falls back
+to the unqualified `Square44x44Logo.png` drawn on a plate, which is why the taskbar squared off
+the icon and filled its rounded corners with the user's accent colour even though the unplated
+variants were in the package. The build runs `makepri` and fails if the index is missing or has
+no unplated entries.
+
+`uap:VisualElements/@BackgroundColor` decides the colour of any plate that does appear, and
+`transparent` does not mean "no plate": Windows fills it with the user's accent colour. The
+manifest carries the brand orange (`#E3563B`, the icon's own flat colour) so a plate blends
+into the artwork instead of turning blue.
 
 The file type association is a separate path and needs a separate asset. The shell
 renders `uap:Logo` as one bitmap and does not resolve `targetsize` variants for it:
