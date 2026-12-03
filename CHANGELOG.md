@@ -27,6 +27,9 @@ semantic versioning once it reaches 1.0.
   annotation's appearance at its old rectangle, so words written into a moved or resized box were
   clipped away and the edit looked like it never reached the page.
 - Deleting a text annotation repaints the page, so the deleted words no longer stay on screen.
+- A note that is being re-edited is no longer drawn on the page under the editor, so its words
+  appear once instead of twice at slightly different positions. The annotation is only kept off
+  the screen while the editor is open: committing, cancelling or saving puts it back.
 
 ### Changed
 
