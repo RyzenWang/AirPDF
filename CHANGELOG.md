@@ -23,6 +23,10 @@ semantic versioning once it reaches 1.0.
 - In text mode, a press on the words of an existing text annotation reopens that annotation for
   editing. Before, the press started a new box on top of it.
 - The editor's line pitch is the one the annotation is written with: 1.25 times the font size.
+- Rewriting a text annotation rebuilds it instead of editing it in place. PDFium keeps an
+  annotation's appearance at its old rectangle, so words written into a moved or resized box were
+  clipped away and the edit looked like it never reached the page.
+- Deleting a text annotation repaints the page, so the deleted words no longer stay on screen.
 
 ### Changed
 
