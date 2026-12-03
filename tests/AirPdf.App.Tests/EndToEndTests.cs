@@ -674,6 +674,59 @@ public sealed class EndToEndTests : IDisposable
         Assert.Equal("Existing note", editor.Text);
     }
 
+    /// <summary>
+    /// Zoom changes the page's size on screen. An open draft keeps its place on the page, which
+    /// means the same fraction of the page rather than the same number of screen pixels.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task TextEditor_KeepsItsPlaceOnThePageWhenTheZoomChanges()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 1 && document.Pages[0].Image is not null);
+
+        var page = document.Pages[0];
+        var layer = _window.FindControl<Canvas>("TextLayer");
+        var editor = _window.FindControl<TextBox>("TextEditor");
+        Assert.NotNull(layer);
+        Assert.NotNull(editor);
+
+        Assert.True(await document.BeginTextModeAsync());
+
+        await WaitAsync(() => FindPageView(page) is not null);
+        var view = FindPageView(page)!;
+        var click = view.TranslatePoint(new Point(view.Bounds.Width * 0.3, view.Bounds.Height * 0.3), _window);
+        Assert.NotNull(click);
+        _window.MouseDown(click!.Value, MouseButton.Left);
+        _window.MouseUp(click.Value, MouseButton.Left);
+        await WaitAsync(() => editor!.IsVisible, 5_000);
+
+        var before = EditorOffsetFromPage(page, layer!, editor!);
+        var fractionBefore = new Point(before.X / view.Bounds.Width, before.Y / view.Bounds.Height);
+
+        document.Zoom *= 1.5;
+
+        var fractionAfter = fractionBefore;
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        do
+        {
+            await Task.Delay(20);
+            Dispatcher.UIThread.RunJobs();
+            var current = FindPageView(page);
+            if (current is not null && current.Bounds.Width > 0)
+            {
+                var offset = EditorOffsetFromPage(page, layer!, editor!);
+                fractionAfter = new Point(offset.X / current.Bounds.Width, offset.Y / current.Bounds.Height);
+            }
+        }
+        while (DateTime.UtcNow < deadline &&
+               (Math.Abs(fractionAfter.X - fractionBefore.X) >= 0.01 ||
+                Math.Abs(fractionAfter.Y - fractionBefore.Y) >= 0.01));
+
+        Assert.True(
+            Math.Abs(fractionAfter.X - fractionBefore.X) < 0.01 && Math.Abs(fractionAfter.Y - fractionBefore.Y) < 0.01,
+            $"the editor sits at {fractionAfter.X:0.###},{fractionAfter.Y:0.###} of the page, was {fractionBefore.X:0.###},{fractionBefore.Y:0.###}");
+    }
+
     /// <summary>A second Escape, with no editor open, is the only way out of the sticky mode.</summary>
     [AvaloniaFact]
     public async Task TextMode_LeavesWhenEscapeIsPressedWithNoEditorOpen()
