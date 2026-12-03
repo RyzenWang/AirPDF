@@ -35,6 +35,9 @@ semantic versioning once it reaches 1.0.
 
 - The text annotation tool is offered again: its toolbar button and the page menu's **Add text**
   item are visible while a document is open.
+- The text palette says that its colour covers the whole note. A text annotation carries one
+  colour, so selecting a few words and picking a colour recolours all of it; the line in the
+  palette is there so that stops reading as a bug.
 
 ## [0.9.1] - 2026-11-27
 
