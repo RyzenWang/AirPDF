@@ -611,6 +611,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             OnPropertyChanged();
             OnPropertyChanged(nameof(ZoomText));
             OnPropertyChanged(nameof(TextFontSizePx));
+            OnPropertyChanged(nameof(TextLineHeightPx));
 
             if (!_suppressPageInteraction)
             {
@@ -1991,12 +1992,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Editor font size in screen pixels at the current zoom.</summary>
     public double TextFontSizePx => TextFontSize * (96.0 / 72.0) * Zoom;
 
+    /// <summary>
+    /// Editor line pitch in screen pixels at the current zoom. Text annotations are written with the
+    /// same ratio, so a wrapped note keeps the line spacing the reader saw while typing.
+    /// </summary>
+    public double TextLineHeightPx => TextFontSizePx * TextLineSpacing;
+
+    /// <summary>Line pitch in units of the font size, the one text annotations are written with.</summary>
+    private const double TextLineSpacing = 1.25;
+
     /// <summary>The overlay canvas has to stay alive for either half of the interaction.</summary>
     public bool IsTextOverlayVisible => IsTextMode || IsTextEditing;
 
     public bool CanAddTextHere => IsDocumentOpen && !IsContextPageRotated;
 
-    partial void OnTextFontSizeChanged(double value) => OnPropertyChanged(nameof(TextFontSizePx));
+    partial void OnTextFontSizeChanged(double value)
+    {
+        OnPropertyChanged(nameof(TextFontSizePx));
+        OnPropertyChanged(nameof(TextLineHeightPx));
+    }
 
     partial void OnIsContextPageRotatedChanged(bool value) => OnPropertyChanged(nameof(CanAddTextHere));
 
@@ -2095,6 +2109,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (trimmed.Length == 0)
         {
+            // Clearing the words of an existing annotation deletes it, as the bin does. A new,
+            // empty piece of text is simply discarded.
+            if (ReeditTarget is not null)
+            {
+                return await DeleteReeditTargetAsync();
+            }
+
             ShowStatus(_localization.T("L.TextEmptyDiscarded"));
             return false;
         }
@@ -2134,13 +2155,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     return false;
                 }
 
-                if (!await _documentService.UpdateFreeTextAsync(FilePath, existing, updated))
+                if (await _documentService.UpdateFreeTextAsync(FilePath, existing, updated) is not { } writtenBox)
                 {
                     SetError(_localization.T("L.ErrorEditFailed"));
                     return false;
                 }
 
-                PushStep(FreeTextUpdatedStep(existing, updated));
+                // The box can have grown to fit the wrapped words, and undo has to find the box the
+                // document now holds.
+                PushStep(FreeTextUpdatedStep(existing, updated with { Bounds = writtenBox }));
                 CancelReedit();
                 IsTextEditing = false;
                 HasUnsavedAnnotations = true;
@@ -2159,9 +2182,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 green,
                 blue);
 
-            await AddFreeTextAsync(freeText);
-            PushStep(FreeTextAddedStep(freeText));
-            AddNewAnnotationsToSidebar([new PdfMarkup(PdfMarkupKind.FreeText, FreeText: freeText)]);
+            // The box can have grown to fit the wrapped words, so the stored box is the one to keep.
+            var written = freeText with { Bounds = await AddFreeTextAsync(freeText) };
+            PushStep(FreeTextAddedStep(written));
+            AddNewAnnotationsToSidebar([new PdfMarkup(PdfMarkupKind.FreeText, FreeText: written)]);
             IsTextEditing = false;
             HasUnsavedAnnotations = true;
             ShowStatus(_localization.T("L.TextAdded"));
@@ -2789,9 +2813,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         RenderPage(note.PageNumber);
     }
 
-    private async Task AddFreeTextAsync(PdfFreeText freeText)
+    /// <summary>Writes an annotation and returns the box it was written in.</summary>
+    private async Task<PdfQuad> AddFreeTextAsync(PdfFreeText freeText)
     {
-        await _documentService.AddFreeTextAsync(
+        var written = await _documentService.AddFreeTextAsync(
             FilePath,
             freeText.PageNumber,
             freeText.Bounds,
@@ -2801,6 +2826,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             freeText.Green,
             freeText.Blue);
         RenderPage(freeText.PageNumber);
+        return written;
     }
 
     private void RenderPage(int pageNumber) =>

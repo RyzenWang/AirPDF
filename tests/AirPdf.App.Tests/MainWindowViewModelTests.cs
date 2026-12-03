@@ -831,6 +831,53 @@ public sealed class MainWindowViewModelTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Confirming an empty re-edit deletes the annotation, the way the bin does. It used to close
+    /// the editor and leave the old text in the document, so clearing a note looked finished and
+    /// then came back on the next visit.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task EmptyingAReeditedText_RemovesTheAnnotation()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"airpdf-freetext-empty-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+
+        try
+        {
+            var target = Path.Combine(directory, "freetext-empty.pdf");
+            File.Copy(SamplePath, target);
+
+            using var context = new TestContext();
+            await context.ViewModel.OpenPathAsync(target);
+
+            var display = new PdfSearchRect(0.3, 0.3, 0.2, 0.08);
+            Assert.True(await context.ViewModel.CommitTextAsync(1, "clear me", display));
+
+            var existing = Assert.Single(await context.ViewModel.GetFreeTextsAsync(1));
+            Assert.True(await context.ViewModel.BeginReeditAsync(existing));
+
+            // Confirming with nothing left in the editor is how the reader deletes a note by hand.
+            await context.ViewModel.CommitTextAsync(1, "   ", display);
+
+            await context.ViewModel.SaveDocumentCommand.ExecuteAsync(null);
+
+            using var probe = new PdfDocumentService();
+            await probe.OpenAsync(target);
+            Assert.Empty(await probe.GetFreeTextsAsync(target, 1));
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (IOException)
+            {
+                // A failed cleanup must not hide the assertion that failed first.
+            }
+        }
+    }
+
     [AvaloniaFact]
     public async Task CommitTextAsync_WithOnlyWhitespace_WritesNothing()
     {

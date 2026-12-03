@@ -872,8 +872,11 @@ public sealed class PdfDocumentService : IDisposable
             cancellationToken);
     }
 
-    /// <summary>Adds a free-text annotation in page-space bounds.</summary>
-    public Task AddFreeTextAsync(
+    /// <summary>
+    /// Adds a free-text annotation in page-space bounds and returns the box it was written in,
+    /// which can be taller than the one asked for when the wrapped words need the room.
+    /// </summary>
+    public Task<PdfQuad> AddFreeTextAsync(
         string filePath,
         int pageNumber,
         PdfQuad bounds,
@@ -896,7 +899,7 @@ public sealed class PdfDocumentService : IDisposable
                 try
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    ResidentSession(fullPath)
+                    return ResidentSession(fullPath)
                         .AddFreeText(pageNumber, bounds, text ?? string.Empty, fontSize, red, green, blue);
                 }
                 finally
@@ -908,10 +911,10 @@ public sealed class PdfDocumentService : IDisposable
     }
 
     /// <summary>
-    /// Rewrites an existing free-text annotation. Returns false when the annotation is no longer
-    /// on the page, which is what a second edit after an undo would look like.
+    /// Rewrites an existing free-text annotation and returns the box it was written in. Returns null
+    /// when the annotation is no longer on the page, which is what a second edit after an undo would look like.
     /// </summary>
-    public Task<bool> UpdateFreeTextAsync(
+    public Task<PdfQuad?> UpdateFreeTextAsync(
         string filePath,
         PdfFreeText existing,
         PdfFreeText updated,

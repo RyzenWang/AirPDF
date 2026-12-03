@@ -259,6 +259,21 @@ internal static partial class PdfiumNative
         int fontType,
         int cid);
 
+    /// <summary>Loads one of the standard 14 fonts, which the file does not need to carry.</summary>
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, EntryPoint = "FPDFText_LoadStandardFont")]
+    internal static extern IntPtr TextLoadStandardFont(
+        IntPtr document,
+        [MarshalAs(UnmanagedType.LPStr)] string font);
+
+    /// <summary>The bounding box of a page object in page space; returns nonzero on success.</summary>
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, EntryPoint = "FPDFPageObj_GetBounds")]
+    internal static extern int PageObjGetBounds(
+        IntPtr pageObject,
+        out float left,
+        out float bottom,
+        out float right,
+        out float top);
+
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, EntryPoint = "FPDFPageObj_CreateTextObj")]
     internal static extern IntPtr PageObjCreateTextObj(IntPtr document, IntPtr font, float fontSize);
 

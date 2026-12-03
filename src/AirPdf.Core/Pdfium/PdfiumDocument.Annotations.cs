@@ -316,11 +316,12 @@ public sealed partial class PdfiumDocument
     }
 
     /// <summary>
-    /// Adds a free-text annotation. The bounds are in unrotated page space, the default
-    /// appearance is Helvetica at <paramref name="fontSize"/> points, and the glyph colour is
-    /// written both into that appearance and into the font-colour slot.
+    /// Adds a free-text annotation and returns the box it was written in. The bounds are in
+    /// unrotated page space, the words are wrapped to that box, and the box grows downwards when
+    /// the wrapped words need more room than it has. The glyph colour is written both into the
+    /// default appearance and into the font-colour slot.
     /// </summary>
-    public void AddFreeText(
+    public PdfQuad AddFreeText(
         int pageNumber,
         PdfQuad bounds,
         string text,
@@ -333,21 +334,24 @@ public sealed partial class PdfiumDocument
 
         if (string.IsNullOrWhiteSpace(text) || bounds.Width <= 0 || bounds.Height <= 0)
         {
-            return;
+            throw new ArgumentException("A text annotation needs words and a box to write them in.");
         }
+
+        // The words are drawn as appearance objects, which only stamp and ink annotations accept.
+        // Without a font that can show them there is nothing to draw with, so the annotation is a
+        // free text instead and PDFium generates an appearance from /DA — Latin only, but it keeps
+        // the words visible on a machine with no usable font.
+        var font = FontForText(text);
+        var layout = font == IntPtr.Zero ? null : (TextLayout?)LayOutText(font, bounds, text, fontSize);
+        var box = layout?.Bounds ?? bounds;
 
         var page = LoadPageOrThrow(pageNumber);
         var annot = IntPtr.Zero;
         try
         {
-            // The words are drawn as appearance objects, which only stamp and ink annotations
-            // accept. Without a font to embed there is nothing to draw with, so the annotation is
-            // a free text instead and PDFium generates an appearance from /DA — Latin only, but
-            // it keeps the words visible on a machine with no usable font.
-            var hasFont = EnsureTextFont() != IntPtr.Zero;
             annot = PdfiumNative.PageCreateAnnot(
                 page,
-                hasFont ? PdfiumNative.AnnotStamp : PdfiumNative.AnnotFreeText);
+                layout is null ? PdfiumNative.AnnotFreeText : PdfiumNative.AnnotStamp);
             if (annot == IntPtr.Zero)
             {
                 throw new PdfDocumentException(PdfFailure.Unsupported, "This page does not accept annotations.");
@@ -355,15 +359,18 @@ public sealed partial class PdfiumDocument
 
             var rect = new PdfiumNative.FsRectF
             {
-                Left = (float)bounds.Left,
-                Top = (float)bounds.Top,
-                Right = (float)bounds.Right,
-                Bottom = (float)bounds.Bottom
+                Left = (float)box.Left,
+                Top = (float)box.Top,
+                Right = (float)box.Right,
+                Bottom = (float)box.Bottom
             };
 
             PdfiumNative.AnnotSetRect(annot, ref rect);
             PdfiumNative.AnnotSetStringValue(annot, "Contents", text);
-            PdfiumNative.AnnotSetStringValue(annot, FontSizeKey, fontSize.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+            PdfiumNative.AnnotSetStringValue(
+                annot,
+                FontSizeKey,
+                fontSize.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
 
             // No /C fill: the text sits straight on the page instead of on a white patch.
             PdfiumNative.AnnotSetStringValue(annot, ColourKey, FormatColour(red, green, blue));
@@ -372,14 +379,16 @@ public sealed partial class PdfiumDocument
 
             // Drawing the words ourselves replaces PDFium's generated appearance, which only knows
             // the standard Latin fonts and always paints its own border.
-            if (hasFont)
+            if (layout is { } drawn)
             {
-                AppendTextObjects(annot, bounds, text, fontSize, red, green, blue);
+                AppendTextObjects(annot, font, drawn.Lines, drawn.Bounds, fontSize, red, green, blue);
             }
             else
             {
                 WriteFreeTextAppearance(annot, fontSize, red, green, blue);
             }
+
+            return box;
         }
         finally
         {
@@ -395,9 +404,10 @@ public sealed partial class PdfiumDocument
     /// <summary>
     /// Rewrites a free-text annotation in place: its rectangle, text, size, and colour. The
     /// annotation is found by the bounds and text the caller last read, the same match removal
-    /// uses, so an edit can never land on a different annotation.
+    /// uses, so an edit can never land on a different annotation. Returns the box the annotation
+    /// was written with, or null when nothing was updated.
     /// </summary>
-    public bool UpdateFreeText(int pageNumber, PdfFreeText existing, PdfFreeText updated)
+    public PdfQuad? UpdateFreeText(int pageNumber, PdfFreeText existing, PdfFreeText updated)
     {
         ThrowIfDisposed();
 
@@ -405,8 +415,15 @@ public sealed partial class PdfiumDocument
             updated.Bounds.Width <= 0 ||
             updated.Bounds.Height <= 0)
         {
-            return false;
+            return null;
         }
+
+        // The same choice AddFreeText makes: drawn words need a font that can show them.
+        var font = FontForText(updated.Text);
+        var layout = font == IntPtr.Zero
+            ? null
+            : (TextLayout?)LayOutText(font, updated.Bounds, updated.Text, updated.FontSize);
+        var box = layout?.Bounds ?? updated.Bounds;
 
         var page = LoadPageOrThrow(pageNumber);
         try
@@ -422,17 +439,17 @@ public sealed partial class PdfiumDocument
                 var annot = PdfiumNative.PageGetAnnot(page, index);
                 if (annot == IntPtr.Zero)
                 {
-                    return false;
+                    return null;
                 }
 
                 try
                 {
                     var rect = new PdfiumNative.FsRectF
                     {
-                        Left = (float)updated.Bounds.Left,
-                        Top = (float)updated.Bounds.Top,
-                        Right = (float)updated.Bounds.Right,
-                        Bottom = (float)updated.Bounds.Bottom
+                        Left = (float)box.Left,
+                        Top = (float)box.Top,
+                        Right = (float)box.Right,
+                        Bottom = (float)box.Bottom
                     };
 
                     PdfiumNative.AnnotSetRect(annot, ref rect);
@@ -447,15 +464,16 @@ public sealed partial class PdfiumDocument
                         FormatColour(updated.Red, updated.Green, updated.Blue));
                     PdfiumNative.AnnotSetFlags(annot, PdfiumNative.AnnotFlagPrint);
 
-                    // Replace the drawing wholesale: the old objects are dropped and the new text
-                    // is laid out in the new box. Without a font the appearance comes from /DA.
+                    // Replace the drawing wholesale: the old objects are dropped and the new text is
+                    // laid out in the new box. Without a font the appearance comes from /DA.
                     ClearTextObjects(annot);
-                    if (EnsureTextFont() != IntPtr.Zero)
+                    if (layout is { } drawn)
                     {
                         AppendTextObjects(
                             annot,
-                            updated.Bounds,
-                            updated.Text,
+                            font,
+                            drawn.Lines,
+                            drawn.Bounds,
                             updated.FontSize,
                             updated.Red,
                             updated.Green,
@@ -471,7 +489,7 @@ public sealed partial class PdfiumDocument
                             updated.Blue);
                     }
 
-                    return true;
+                    return box;
                 }
                 finally
                 {
@@ -479,7 +497,7 @@ public sealed partial class PdfiumDocument
                 }
             }
 
-            return false;
+            return null;
         }
         finally
         {
@@ -527,6 +545,7 @@ public sealed partial class PdfiumDocument
     // embedded font, which renders any script and leaves no frame behind.
 
     private IntPtr _textFont = IntPtr.Zero;
+    private IntPtr _standardFont = IntPtr.Zero;
     private IntPtr _textFontData = IntPtr.Zero;
     private int _textFontDataSize;
 
@@ -588,6 +607,7 @@ public sealed partial class PdfiumDocument
     private void ReleaseTextFont()
     {
         _textFont = IntPtr.Zero;
+        _standardFont = IntPtr.Zero;
 
         if (_textFontData != IntPtr.Zero)
         {
@@ -656,32 +676,35 @@ public sealed partial class PdfiumDocument
     /// </summary>
     internal static string? TextFontPathOverride { get; set; }
 
+    /// <summary>Space between the box's edge and its words: the 2px the inline editor pads with, at 96 dpi.</summary>
+    private const double EditorPaddingPt = 1.5;
+
+    /// <summary>Line pitch in units of the font size; the inline editor uses the same ratio.</summary>
+    private const double LineSpacing = 1.25;
+
+    /// <summary>The words of a text annotation after wrapping, and the box they are written in.</summary>
+    private sealed record TextLayout(PdfQuad Bounds, IReadOnlyList<string> Lines);
+
     /// <summary>
-    /// Appends the lines of <paramref name="text"/> to the annotation as page objects, which
-    /// PDFium keeps inside the annotation's own appearance stream. That keeps the words on the
-    /// annotation layer, renders any script (the generated FreeText appearance only knows the
-    /// standard Latin fonts), and replaces the generated border with our drawing.
+    /// Appends the wrapped lines of a text annotation to it as page objects, which PDFium keeps
+    /// inside the annotation's own appearance stream. That keeps the words on the annotation layer,
+    /// renders any script the font covers, and replaces the generated border with our drawing.
     /// </summary>
     private void AppendTextObjects(
         IntPtr annot,
+        IntPtr font,
+        IReadOnlyList<string> lines,
         PdfQuad bounds,
-        string text,
         float fontSize,
         byte red,
         byte green,
         byte blue)
     {
-        var font = EnsureTextFont();
-        if (font == IntPtr.Zero)
-        {
-            return;
-        }
+        var lineHeight = fontSize * LineSpacing;
 
-        var lines = SplitLines(text);
-        var lineHeight = fontSize * 1.25;
-
-        // Annotation objects are laid out in page space, the same space as the rectangle.
-        var baseline = bounds.Top - (fontSize * 0.8);
+        // Annotation objects are laid out in page space, the same space as the rectangle. The first
+        // baseline sits one padding and an ascent below the top edge.
+        var baseline = bounds.Top - EditorPaddingPt - (fontSize * 0.8);
 
         for (var line = 0; line < lines.Count; line++)
         {
@@ -710,7 +733,7 @@ public sealed partial class PdfiumDocument
                 0,
                 0,
                 1,
-                bounds.Left,
+                bounds.Left + EditorPaddingPt,
                 baseline - (line * lineHeight));
 
             // The annotation owns the object once it is appended.
@@ -719,6 +742,155 @@ public sealed partial class PdfiumDocument
                 PdfiumNative.PageObjDestroy(pageObject);
             }
         }
+    }
+
+    /// <summary>
+    /// Wraps the words to the box the reader drew, and grows the box downwards when the wrapped
+    /// lines need more height. An appearance is clipped to its rectangle, so words outside the box
+    /// would simply not be drawn.
+    /// </summary>
+    private TextLayout LayOutText(IntPtr font, PdfQuad bounds, string text, float fontSize)
+    {
+        var innerWidth = Math.Max(1, bounds.Width - (2 * EditorPaddingPt));
+        var lines = WrapLines(text, innerWidth, line => MeasureText(font, fontSize, line));
+
+        var needed = (lines.Count * fontSize * LineSpacing) + (2 * EditorPaddingPt);
+        if (needed <= bounds.Height)
+        {
+            return new TextLayout(bounds, lines);
+        }
+
+        return new TextLayout(
+            new PdfQuad(bounds.Left, bounds.Top, bounds.Right, Math.Max(0, bounds.Top - needed)),
+            lines);
+    }
+
+    /// <summary>
+    /// Width of one line in points, as PDFium lays it out in <paramref name="font"/>. The line is
+    /// measured by a page object that is never added to a page.
+    /// </summary>
+    private double MeasureText(IntPtr font, float fontSize, string line)
+    {
+        if (line.Length == 0)
+        {
+            return 0;
+        }
+
+        // A rough average is only the fallback for when PDFium refuses to measure; wrapping stays
+        // bounded either way.
+        var estimate = line.Length * (double)fontSize;
+
+        var probe = PdfiumNative.PageObjCreateTextObj(_handle, font, fontSize);
+        if (probe == IntPtr.Zero)
+        {
+            return estimate;
+        }
+
+        try
+        {
+            if (PdfiumNative.TextSetText(probe, line) == 0)
+            {
+                return estimate;
+            }
+
+            if (PdfiumNative.PageObjGetBounds(probe, out var left, out _, out var right, out _) == 0)
+            {
+                return estimate;
+            }
+
+            return right - left;
+        }
+        finally
+        {
+            PdfiumNative.PageObjDestroy(probe);
+        }
+    }
+
+    /// <summary>
+    /// Breaks text into the lines the page shows. The reader's newlines always start a new line;
+    /// within a paragraph a line breaks at the last space that fits, or inside a word when a single
+    /// word is wider than the line.
+    /// </summary>
+    internal static IReadOnlyList<string> WrapLines(string text, double maxWidth, Func<string, double> measure)
+    {
+        var lines = new List<string>();
+        foreach (var paragraph in SplitLines(text))
+        {
+            if (paragraph.Length == 0)
+            {
+                lines.Add(string.Empty);
+                continue;
+            }
+
+            var start = 0;
+            while (start < paragraph.Length)
+            {
+                // The longest run from start that still fits, and always at least one character.
+                var end = start + 1;
+                while (end < paragraph.Length &&
+                       measure(paragraph[start..(end + 1)].TrimEnd()) <= maxWidth)
+                {
+                    end++;
+                }
+
+                if (end == paragraph.Length)
+                {
+                    lines.Add(paragraph[start..].TrimEnd());
+                    break;
+                }
+
+                var space = paragraph.LastIndexOf(' ', end - 1, end - start);
+                if (space > start)
+                {
+                    lines.Add(paragraph[start..space].TrimEnd());
+                    start = space + 1;
+                }
+                else
+                {
+                    lines.Add(paragraph[start..end].TrimEnd());
+                    start = end;
+                }
+
+                while (start < paragraph.Length && paragraph[start] == ' ')
+                {
+                    start++;
+                }
+            }
+        }
+
+        return lines;
+    }
+
+    /// <summary>
+    /// The font the words are drawn with. Plain ASCII uses the standard Helvetica, which the file
+    /// does not need to carry; anything else needs an embedded font that covers it. Zero means no
+    /// usable font, and the caller falls back to PDFium's own appearance.
+    /// </summary>
+    private IntPtr FontForText(string text) =>
+        IsPlainAscii(text) ? EnsureStandardFont() : EnsureTextFont();
+
+    private IntPtr EnsureStandardFont()
+    {
+        if (_standardFont == IntPtr.Zero)
+        {
+            _standardFont = PdfiumNative.TextLoadStandardFont(_handle, "Helvetica");
+        }
+
+        return _standardFont;
+    }
+
+    /// <summary>Printable ASCII and line breaks: everything the standard Helvetica can show.</summary>
+    private static bool IsPlainAscii(string text)
+    {
+        foreach (var character in text)
+        {
+            if (character is not ('\n' or '\r') && (character < ' ' || character > '~'))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Drops every page object the annotation's appearance was built from.</summary>
