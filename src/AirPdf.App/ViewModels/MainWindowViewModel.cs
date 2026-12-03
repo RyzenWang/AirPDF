@@ -2226,6 +2226,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             CancelReedit();
             IsTextEditing = false;
             HasUnsavedAnnotations = true;
+
+            // The annotation is gone from the document, so the page has to be drawn again without
+            // it; otherwise the old words stay on screen until something else repaints the page.
+            RenderPage(target.PageNumber);
             RefreshAnnotationsIfOpen();
             ShowStatus(_localization.T("L.TextDeleted"));
             return true;

@@ -697,6 +697,60 @@ public sealed class EndToEndTests : IDisposable
     }
 
     /// <summary>
+    /// The bin removes the words from the document and the page is drawn again without them. A page
+    /// that is not repainted keeps showing the deleted words, which is how the delete looked broken.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task DeletingAReeditedText_RepaintsThePageWithoutTheWords()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 1 && document.Pages[0].Image is not null);
+
+        var page = document.Pages[0];
+        var beforeAdd = page.ImageRevision;
+
+        Assert.True(await document.CommitTextAsync(
+            1,
+            "Delete me",
+            new AirPdf.Core.Models.PdfSearchRect(0.3, 0.3, 0.3, 0.06)));
+        await WaitAsync(() => page.ImageRevision > beforeAdd, 10_000);
+        Assert.True(page.ImageRevision > beforeAdd, "the page was not drawn again after the text was added");
+
+        // Let any follow-up render settle, so the revision taken here only moves for the delete.
+        await WaitForRevisionToSettleAsync(page);
+        var afterAdd = page.ImageRevision;
+
+        var existing = Assert.Single(await document.GetFreeTextsAsync(1));
+        Assert.True(await document.BeginReeditAsync(existing));
+        Assert.True(await document.DeleteReeditTargetAsync());
+
+        await WaitAsync(() => page.ImageRevision > afterAdd, 10_000);
+        Assert.True(page.ImageRevision > afterAdd, "the page was not drawn again after the text was deleted");
+        Assert.Empty(await document.GetFreeTextsAsync(1));
+    }
+
+    /// <summary>Waits until the page has stopped being redrawn, so a revision taken after it is stable.</summary>
+    private static async Task WaitForRevisionToSettleAsync(PageViewModel page)
+    {
+        var revision = page.ImageRevision;
+        var unchangedSince = DateTime.UtcNow;
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50);
+            if (page.ImageRevision != revision)
+            {
+                revision = page.ImageRevision;
+                unchangedSince = DateTime.UtcNow;
+            }
+            else if ((DateTime.UtcNow - unchangedSince).TotalMilliseconds > 300)
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>
     /// The text tool is offered: its toolbar button shows while a document is open, and the page
     /// menu carries the Add text item. Hiding either of them again should be a deliberate change.
     /// </summary>
