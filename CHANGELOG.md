@@ -12,8 +12,8 @@ semantic versioning once it reaches 1.0.
   the wrapped words need more room. Before, a line longer than its box was clipped to the box, so
   the words past its edge were not drawn at all.
 - Text in plain ASCII is drawn with the standard Helvetica, which the file does not need to carry.
-  Before, every document that received a text annotation carried the whole CJK font, about 9 MB for
-  SimHei. Text that needs CJK still embeds a font that covers it.
+  Before, a one-line note added about 5 MB to the saved file, because the whole CJK font was
+  embedded; SimHei alone is 9 MB. Text that needs CJK still embeds a font that covers it.
 - The inline text editor stays on its page while the document scrolls or zooms. Before, it stayed
   where it was on the screen, so the words were written at a different spot from the one the reader
   clicked. An open editor whose page scrolls out of the list is parked, and it comes back with the
