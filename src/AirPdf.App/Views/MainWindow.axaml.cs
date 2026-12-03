@@ -3490,6 +3490,9 @@ public partial class MainWindow : Window
             pageView.Bounds.Height <= 0 ||
             pageView.TranslatePoint(new Point(0, 0), TextLayer) is null)
         {
+            // Nothing can be placed without a page to place it on, and a re-edit target left behind
+            // would keep its annotation off the page.
+            _viewModel.CancelTextEditing();
             return;
         }
 

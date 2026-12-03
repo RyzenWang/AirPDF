@@ -110,6 +110,43 @@ public sealed class TextAnnotationEditTests : IDisposable
             $"the short note rendered {shortInk} samples against {longInk} for the long one");
     }
 
+    /// <summary>
+    /// A note that is being edited is kept off the page's drawing, so the editor is the only place
+    /// its words show. Showing it again puts them back.
+    /// </summary>
+    [Fact]
+    public async Task HiddenFreeText_LeavesThePageUntilItIsShownAgain()
+    {
+        var path = CopyBlankPage("hidden.pdf");
+        using var service = new PdfDocumentService();
+        await service.OpenAsync(path);
+
+        var box = new PdfQuad(150, 500, 500, 440);
+        using var baseline = await service.RenderPageAsync(path, 1, RenderWidth);
+        var boxBase = CountInk(baseline, box);
+
+        await service.AddFreeTextAsync(path, 1, box, "Edited here", 24);
+        using var shown = await service.RenderPageAsync(path, 1, RenderWidth);
+        var shownInk = CountInk(shown, box) - boxBase;
+
+        var target = Assert.Single(await service.GetFreeTextsAsync(path, 1));
+        Assert.True(await service.SetFreeTextHiddenAsync(path, target, true));
+
+        using var hidden = await service.RenderPageAsync(path, 1, RenderWidth);
+        var hiddenInk = CountInk(hidden, box) - boxBase;
+
+        // Hiding is a screen state: the annotation is still in the document.
+        Assert.Single(await service.GetFreeTextsAsync(path, 1));
+
+        Assert.True(await service.SetFreeTextHiddenAsync(path, target, false));
+        using var again = await service.RenderPageAsync(path, 1, RenderWidth);
+        var againInk = CountInk(again, box) - boxBase;
+
+        Assert.True(shownInk > 200, $"the note rendered {shownInk} samples");
+        Assert.True(hiddenInk < 10, $"the hidden note still rendered {hiddenInk} samples");
+        Assert.True(againInk > 200, $"the note rendered {againInk} samples once shown again");
+    }
+
     private static int CountInk(SKBitmap bitmap, PdfQuad box)
     {
         var scale = bitmap.Width / PageWidth;

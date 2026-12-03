@@ -523,6 +523,55 @@ public sealed partial class PdfiumDocument
     }
 
     /// <summary>
+    /// Hides or shows a free-text annotation on screen without touching its words, so an open editor
+    /// can draw the same text once instead of on top of its own copy. The NoView flag is used rather
+    /// than Hidden: the annotation still prints and still reaches the saved file. The caller is
+    /// responsible for showing it again when the edit ends.
+    /// </summary>
+    public bool SetFreeTextHidden(int pageNumber, PdfFreeText target, bool hidden)
+    {
+        ThrowIfDisposed();
+
+        var page = LoadPageOrThrow(pageNumber);
+        try
+        {
+            var index = FindFreeTextIndex(page, pageNumber, target);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            var annot = PdfiumNative.PageGetAnnot(page, index);
+            if (annot == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            try
+            {
+                var flags = PdfiumNative.AnnotGetFlags(annot);
+                var wanted = hidden
+                    ? flags | PdfiumNative.AnnotFlagNoView
+                    : flags & ~PdfiumNative.AnnotFlagNoView;
+                if (wanted == flags)
+                {
+                    return true;
+                }
+
+                return PdfiumNative.AnnotSetFlags(annot, wanted) != 0;
+            }
+            finally
+            {
+                PdfiumNative.PageCloseAnnot(annot);
+            }
+        }
+        finally
+        {
+            PdfiumNative.ClosePage(page);
+        }
+    }
+
+    /// <summary>
     /// Writes the /DA default appearance, which is what PDFium generates a Latin-only appearance
     /// from. Used when no font can be embedded, and kept on the annotation as a fallback for
     /// viewers that ignore the appearance objects.

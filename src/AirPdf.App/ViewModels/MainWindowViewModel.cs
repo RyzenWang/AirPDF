@@ -1989,6 +1989,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public bool IsReediting => ReeditTarget is not null;
 
+    /// <summary>
+    /// The annotation currently kept out of the page's drawing because the editor is showing its
+    /// words. Tracked separately from <see cref="ReeditTarget"/>: it has to be put back even when the
+    /// re-edit is abandoned without the target being cleared first.
+    /// </summary>
+    private PdfFreeText? _hiddenReedit;
+
     /// <summary>Editor font size in screen pixels at the current zoom.</summary>
     public double TextFontSizePx => TextFontSize * (96.0 / 72.0) * Zoom;
 
@@ -2091,6 +2098,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IsTextEditing = true;
         OnPropertyChanged(nameof(IsReediting));
         ShowStatus(_localization.T("L.TextReeditHint"));
+
+        // The editor is about to draw these words, so the annotation stops drawing them.
+        await HideReeditTargetAsync(freeText);
         return true;
     }
 
@@ -2158,12 +2168,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 if (await _documentService.UpdateFreeTextAsync(FilePath, existing, updated) is not { } writtenBox)
                 {
                     SetError(_localization.T("L.ErrorEditFailed"));
+                    CancelReedit();
+                    IsTextEditing = false;
                     return false;
                 }
 
                 // The box can have grown to fit the wrapped words, and undo has to find the box the
                 // document now holds.
                 PushStep(FreeTextUpdatedStep(existing, updated with { Bounds = writtenBox }));
+
+                // The rewrite replaced the annotation with a visible one, so there is nothing left
+                // to put back on the page.
+                _hiddenReedit = null;
                 CancelReedit();
                 IsTextEditing = false;
                 HasUnsavedAnnotations = true;
@@ -2194,12 +2210,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         catch (PdfDocumentException failure)
         {
             SetError(_localization.GetPdfFailureMessage(failure.Failure));
+            CancelReedit();
+            IsTextEditing = false;
             return false;
         }
         catch (Exception unexpected)
         {
             CrashLog.Write("CommitText", unexpected);
             SetError(_localization.T("L.ErrorEditFailed"));
+            CancelReedit();
+            IsTextEditing = false;
             return false;
         }
     }
@@ -2223,6 +2243,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
 
             PushStep(FreeTextRemovedStep(target));
+
+            // The annotation is gone, so nothing is left to put back on the page.
+            _hiddenReedit = null;
             CancelReedit();
             IsTextEditing = false;
             HasUnsavedAnnotations = true;
@@ -2237,12 +2260,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         catch (PdfDocumentException failure)
         {
             SetError(_localization.GetPdfFailureMessage(failure.Failure));
+            CancelReedit();
+            IsTextEditing = false;
             return false;
         }
         catch (Exception unexpected)
         {
             CrashLog.Write("DeleteText", unexpected);
             SetError(_localization.T("L.ErrorEditFailed"));
+            CancelReedit();
+            IsTextEditing = false;
             return false;
         }
     }
@@ -2325,6 +2352,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void CancelReedit()
     {
+        if (_hiddenReedit is not null)
+        {
+            // Whatever happens to the re-edit, the annotation goes back on the page. Awaiting is not
+            // possible here: every cancellation path calls this synchronously.
+            _ = RevealReeditTargetAsync();
+        }
+
         if (ReeditTarget is null)
         {
             return;
@@ -2332,6 +2366,58 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         ReeditTarget = null;
         OnPropertyChanged(nameof(IsReediting));
+    }
+
+    /// <summary>
+    /// Keeps the annotation out of the page's drawing while the editor shows its words. Without it
+    /// the same text is drawn twice, the annotation underneath and the editor on top, and the two
+    /// do not line up glyph for glyph, which reads as two pieces of text. A failure here only costs
+    /// that, so the edit goes ahead.
+    /// </summary>
+    private async Task HideReeditTargetAsync(PdfFreeText target)
+    {
+        try
+        {
+            if (await _documentService.SetFreeTextHiddenAsync(FilePath, target, true))
+            {
+                _hiddenReedit = target;
+                RenderPage(target.PageNumber);
+            }
+        }
+        catch (PdfDocumentException failure)
+        {
+            CrashLog.Write("HideReeditText", failure);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The tab can close while the annotation is being hidden.
+        }
+    }
+
+    /// <summary>Puts the annotation of a re-edit back on the page.</summary>
+    private async Task RevealReeditTargetAsync()
+    {
+        if (_hiddenReedit is not { } target)
+        {
+            return;
+        }
+
+        _hiddenReedit = null;
+        try
+        {
+            if (await _documentService.SetFreeTextHiddenAsync(FilePath, target, false))
+            {
+                RenderPage(target.PageNumber);
+            }
+        }
+        catch (PdfDocumentException failure)
+        {
+            CrashLog.Write("RevealReeditText", failure);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The tab can close while the annotation is being shown again.
+        }
     }
 
     private MarkupColor MatchPaletteColour(byte red, byte green, byte blue) =>
@@ -2378,6 +2464,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         try
         {
+            // The annotation a re-edit keeps off the page is only hidden on screen; it is still there,
+            // and a file written now must contain it in its normal state.
+            await RevealReeditTargetAsync();
             await _documentService.SaveCopyAsync(FilePath, destination);
             HasUnsavedAnnotations = false;
             ShowStatus(_localization.Format("L.SavedAs", Path.GetFileName(destination)));
@@ -2865,6 +2954,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         try
         {
+            // The annotation a re-edit keeps off the page is only hidden on screen; it is still there,
+            // and a file written now must contain it in its normal state.
+            await RevealReeditTargetAsync();
             await _documentService.SaveInPlaceAsync(FilePath);
             HasUnsavedAnnotations = false;
             ClearError();

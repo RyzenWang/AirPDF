@@ -697,6 +697,40 @@ public sealed class EndToEndTests : IDisposable
     }
 
     /// <summary>
+    /// A note being re-edited stops being drawn on the page, so the editor is the only place its
+    /// words appear. Cancelling the edit puts the note back.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task ReeditingANote_HidesItOnThePageUntilTheEditEnds()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 1 && document.Pages[0].Image is not null);
+
+        var page = document.Pages[0];
+        Assert.True(await document.CommitTextAsync(
+            1,
+            "Edit me",
+            new AirPdf.Core.Models.PdfSearchRect(0.3, 0.3, 0.3, 0.06)));
+        await WaitForRevisionToSettleAsync(page);
+        var beforeReedit = page.ImageRevision;
+
+        var existing = Assert.Single(await document.GetFreeTextsAsync(1));
+        Assert.True(await document.BeginReeditAsync(existing));
+
+        // Hiding the note is a change to the document, so the page is drawn again without it.
+        await WaitAsync(() => page.ImageRevision > beforeReedit, 10_000);
+        Assert.True(page.ImageRevision > beforeReedit, "the page was not drawn again after the note was hidden");
+        Assert.True(document.IsReediting);
+        Assert.Single(await document.GetFreeTextsAsync(1));
+
+        var afterHide = page.ImageRevision;
+        document.CancelTextEditing();
+
+        await WaitAsync(() => page.ImageRevision > afterHide, 10_000);
+        Assert.True(page.ImageRevision > afterHide, "the page was not drawn again after the note was shown again");
+        Assert.False(document.IsReediting);
+        Assert.Single(await document.GetFreeTextsAsync(1));
+    }
     /// The bin removes the words from the document and the page is drawn again without them. A page
     /// that is not repainted keeps showing the deleted words, which is how the delete looked broken.
     /// </summary>

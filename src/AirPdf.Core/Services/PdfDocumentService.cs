@@ -981,6 +981,38 @@ public sealed class PdfDocumentService : IDisposable
             cancellationToken);
     }
 
+    /// <summary>
+    /// Shows or hides one free-text annotation on screen without changing its words, so an open
+    /// editor does not draw on top of the annotation it is editing.
+    /// </summary>
+    public Task<bool> SetFreeTextHiddenAsync(
+        string filePath,
+        PdfFreeText freeText,
+        bool hidden,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(freeText);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var fullPath = NormalizePath(filePath);
+
+        return Task.Run(
+            async () =>
+            {
+                await RenderGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return ResidentSession(fullPath).SetFreeTextHidden(freeText.PageNumber, freeText, hidden);
+                }
+                finally
+                {
+                    RenderGate.Release();
+                }
+            },
+            cancellationToken);
+    }
+
     /// <summary>Removes the free-text annotation matching a snapshot, for undo.</summary>
     public Task<bool> RemoveFreeTextMatchingAsync(
         string filePath,

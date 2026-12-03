@@ -43,6 +43,12 @@ internal static partial class PdfiumNative
     /// <summary>Print flag, so a highlight survives printing like any other markup.</summary>
     internal const int AnnotFlagPrint = 4;
 
+    /// <summary>Hidden: neither displayed nor printed.</summary>
+    internal const int AnnotFlagHidden = 2;
+
+    /// <summary>NoView: not displayed on screen, but still printed.</summary>
+    internal const int AnnotFlagNoView = 32;
+
     /// <summary>Write a complete new file instead of appending to the original.</summary>
     internal const uint SaveNoIncremental = 2;
 
@@ -144,6 +150,9 @@ internal static partial class PdfiumNative
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, EntryPoint = "FPDFAnnot_SetFlags")]
     internal static extern int AnnotSetFlags(IntPtr annot, int flags);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, EntryPoint = "FPDFAnnot_GetFlags")]
+    internal static extern int AnnotGetFlags(IntPtr annot);
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, EntryPoint = "FPDFAnnot_AppendAttachmentPoints")]
     internal static extern int AnnotAppendAttachmentPoints(IntPtr annot, ref FsQuadPointsF quadPoints);
