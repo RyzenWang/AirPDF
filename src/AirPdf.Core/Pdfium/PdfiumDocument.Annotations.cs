@@ -318,8 +318,7 @@ public sealed partial class PdfiumDocument
     /// <summary>
     /// Adds a free-text annotation and returns the box it was written in. The bounds are in
     /// unrotated page space, the words are wrapped to that box, and the box grows downwards when
-    /// the wrapped words need more room than it has. The glyph colour is written both into the
-    /// default appearance and into the font-colour slot.
+    /// the wrapped words need more room than it has.
     /// </summary>
     public PdfQuad AddFreeText(
         int pageNumber,
@@ -337,10 +336,6 @@ public sealed partial class PdfiumDocument
             throw new ArgumentException("A text annotation needs words and a box to write them in.");
         }
 
-        // The words are drawn as appearance objects, which only stamp and ink annotations accept.
-        // Without a font that can show them there is nothing to draw with, so the annotation is a
-        // free text instead and PDFium generates an appearance from /DA — Latin only, but it keeps
-        // the words visible on a machine with no usable font.
         var font = FontForText(text);
         var layout = font == IntPtr.Zero ? null : (TextLayout?)LayOutText(font, bounds, text, fontSize);
         var box = layout?.Bounds ?? bounds;
@@ -349,14 +344,120 @@ public sealed partial class PdfiumDocument
         var annot = IntPtr.Zero;
         try
         {
-            annot = PdfiumNative.PageCreateAnnot(
-                page,
-                layout is null ? PdfiumNative.AnnotFreeText : PdfiumNative.AnnotStamp);
-            if (annot == IntPtr.Zero)
+            annot = CreateFreeTextAnnotation(page, box, text, fontSize, red, green, blue, font, layout);
+            return box;
+        }
+        finally
+        {
+            if (annot != IntPtr.Zero)
             {
-                throw new PdfDocumentException(PdfFailure.Unsupported, "This page does not accept annotations.");
+                PdfiumNative.PageCloseAnnot(annot);
             }
 
+            PdfiumNative.ClosePage(page);
+        }
+    }
+
+    /// <summary>
+    /// Rewrites a free-text annotation: its rectangle, text, size, and colour. The annotation is
+    /// found by the bounds and text the caller last read, the same match removal uses, so an edit
+    /// can never land on a different annotation. Returns the box the annotation was written with,
+    /// or null when nothing was updated.
+    /// </summary>
+    /// <remarks>
+    /// The annotation is replaced rather than rewritten in place. PDFium keeps an annotation's
+    /// appearance at the size its rectangle had, so words drawn outside the old box after a rewrite
+    /// are clipped away, and the edit looks like it did not reach the page. A new annotation gets an
+    /// appearance that fits the box it is given. It also lets words that had no font when they were
+    /// first written be drawn once one is available.
+    /// </remarks>
+    public PdfQuad? UpdateFreeText(int pageNumber, PdfFreeText existing, PdfFreeText updated)
+    {
+        ThrowIfDisposed();
+
+        if (string.IsNullOrWhiteSpace(updated.Text) ||
+            updated.Bounds.Width <= 0 ||
+            updated.Bounds.Height <= 0)
+        {
+            return null;
+        }
+
+        var font = FontForText(updated.Text);
+        var layout = font == IntPtr.Zero
+            ? null
+            : (TextLayout?)LayOutText(font, updated.Bounds, updated.Text, updated.FontSize);
+        var box = layout?.Bounds ?? updated.Bounds;
+
+        var page = LoadPageOrThrow(pageNumber);
+        try
+        {
+            var index = FindFreeTextIndex(page, pageNumber, existing);
+            if (index < 0)
+            {
+                return null;
+            }
+
+            // Build the replacement first, so a failure leaves the old annotation in place.
+            var replacement = CreateFreeTextAnnotation(
+                page,
+                box,
+                updated.Text,
+                updated.FontSize,
+                updated.Red,
+                updated.Green,
+                updated.Blue,
+                font,
+                layout);
+            try
+            {
+                if (PdfiumNative.PageRemoveAnnot(page, index) == 0)
+                {
+                    // The old annotation could not be removed; drop the replacement so the document
+                    // is exactly as it was.
+                    RemoveLastAnnotation(page);
+                    return null;
+                }
+            }
+            finally
+            {
+                PdfiumNative.PageCloseAnnot(replacement);
+            }
+
+            return box;
+        }
+        finally
+        {
+            PdfiumNative.ClosePage(page);
+        }
+    }
+
+    /// <summary>
+    /// Creates the annotation and gives it the appearance it draws with: the words as page objects on
+    /// a stamp when a font can show them, or a free text that PDFium draws from /DA when none can.
+    /// The caller owns the returned handle and must close it.
+    /// </summary>
+    private IntPtr CreateFreeTextAnnotation(
+        IntPtr page,
+        PdfQuad box,
+        string text,
+        float fontSize,
+        byte red,
+        byte green,
+        byte blue,
+        IntPtr font,
+        TextLayout? layout)
+    {
+        // The words are drawn as appearance objects, which only stamp and ink annotations accept.
+        var annot = PdfiumNative.PageCreateAnnot(
+            page,
+            layout is null ? PdfiumNative.AnnotFreeText : PdfiumNative.AnnotStamp);
+        if (annot == IntPtr.Zero)
+        {
+            throw new PdfDocumentException(PdfFailure.Unsupported, "This page does not accept annotations.");
+        }
+
+        try
+        {
             var rect = new PdfiumNative.FsRectF
             {
                 Left = (float)box.Left,
@@ -388,120 +489,36 @@ public sealed partial class PdfiumDocument
                 WriteFreeTextAppearance(annot, fontSize, red, green, blue);
             }
 
-            return box;
+            return annot;
         }
-        finally
+        catch
         {
-            if (annot != IntPtr.Zero)
-            {
-                PdfiumNative.PageCloseAnnot(annot);
-            }
-
-            PdfiumNative.ClosePage(page);
+            PdfiumNative.PageCloseAnnot(annot);
+            throw;
         }
     }
 
-    /// <summary>
-    /// Rewrites a free-text annotation in place: its rectangle, text, size, and colour. The
-    /// annotation is found by the bounds and text the caller last read, the same match removal
-    /// uses, so an edit can never land on a different annotation. Returns the box the annotation
-    /// was written with, or null when nothing was updated.
-    /// </summary>
-    public PdfQuad? UpdateFreeText(int pageNumber, PdfFreeText existing, PdfFreeText updated)
+    /// <summary>The index of the annotation that matches <paramref name="existing"/>, or -1.</summary>
+    private int FindFreeTextIndex(IntPtr page, int pageNumber, PdfFreeText existing)
     {
-        ThrowIfDisposed();
-
-        if (string.IsNullOrWhiteSpace(updated.Text) ||
-            updated.Bounds.Width <= 0 ||
-            updated.Bounds.Height <= 0)
+        for (var index = PdfiumNative.PageGetAnnotCount(page) - 1; index >= 0; index--)
         {
-            return null;
-        }
-
-        // The same choice AddFreeText makes: drawn words need a font that can show them.
-        var font = FontForText(updated.Text);
-        var layout = font == IntPtr.Zero
-            ? null
-            : (TextLayout?)LayOutText(font, updated.Bounds, updated.Text, updated.FontSize);
-        var box = layout?.Bounds ?? updated.Bounds;
-
-        var page = LoadPageOrThrow(pageNumber);
-        try
-        {
-            for (var index = PdfiumNative.PageGetAnnotCount(page) - 1; index >= 0; index--)
+            if (TryReadFreeText(pageNumber, index) is { } current && SameFreeText(current, existing))
             {
-                if (TryReadFreeText(pageNumber, index) is not { } current ||
-                    !SameFreeText(current, existing))
-                {
-                    continue;
-                }
-
-                var annot = PdfiumNative.PageGetAnnot(page, index);
-                if (annot == IntPtr.Zero)
-                {
-                    return null;
-                }
-
-                try
-                {
-                    var rect = new PdfiumNative.FsRectF
-                    {
-                        Left = (float)box.Left,
-                        Top = (float)box.Top,
-                        Right = (float)box.Right,
-                        Bottom = (float)box.Bottom
-                    };
-
-                    PdfiumNative.AnnotSetRect(annot, ref rect);
-                    PdfiumNative.AnnotSetStringValue(annot, "Contents", updated.Text);
-                    PdfiumNative.AnnotSetStringValue(
-                        annot,
-                        FontSizeKey,
-                        updated.FontSize.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
-                    PdfiumNative.AnnotSetStringValue(
-                        annot,
-                        ColourKey,
-                        FormatColour(updated.Red, updated.Green, updated.Blue));
-                    PdfiumNative.AnnotSetFlags(annot, PdfiumNative.AnnotFlagPrint);
-
-                    // Replace the drawing wholesale: the old objects are dropped and the new text is
-                    // laid out in the new box. Without a font the appearance comes from /DA.
-                    ClearTextObjects(annot);
-                    if (layout is { } drawn)
-                    {
-                        AppendTextObjects(
-                            annot,
-                            font,
-                            drawn.Lines,
-                            drawn.Bounds,
-                            updated.FontSize,
-                            updated.Red,
-                            updated.Green,
-                            updated.Blue);
-                    }
-                    else
-                    {
-                        WriteFreeTextAppearance(
-                            annot,
-                            updated.FontSize,
-                            updated.Red,
-                            updated.Green,
-                            updated.Blue);
-                    }
-
-                    return box;
-                }
-                finally
-                {
-                    PdfiumNative.PageCloseAnnot(annot);
-                }
+                return index;
             }
-
-            return null;
         }
-        finally
+
+        return -1;
+    }
+
+    /// <summary>Drops the annotation that was added last, for a rewrite that could not complete.</summary>
+    private static void RemoveLastAnnotation(IntPtr page)
+    {
+        var last = PdfiumNative.PageGetAnnotCount(page) - 1;
+        if (last >= 0)
         {
-            PdfiumNative.ClosePage(page);
+            PdfiumNative.PageRemoveAnnot(page, last);
         }
     }
 
@@ -891,15 +908,6 @@ public sealed partial class PdfiumDocument
         }
 
         return true;
-    }
-
-    /// <summary>Drops every page object the annotation's appearance was built from.</summary>
-    private static void ClearTextObjects(IntPtr annot)
-    {
-        for (var index = PdfiumNative.AnnotGetObjectCount(annot) - 1; index >= 0; index--)
-        {
-            PdfiumNative.AnnotRemoveObject(annot, index);
-        }
     }
 
     private static IReadOnlyList<string> SplitLines(string text) =>
