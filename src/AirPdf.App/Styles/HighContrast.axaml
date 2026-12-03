@@ -56,4 +56,12 @@
   <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#FFFFFF" />
   <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#66B3FF" />
   <SolidColorBrush x:Key="TextControlForeground" Color="#FFFFFF" />
+
+  <!-- The thumb floats over a white page as well as the black chrome, so the outline is
+       what keeps it visible on both. -->
+  <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="ScrollBarThumbPressedBrush" Color="#E0E0E0" />
+  <SolidColorBrush x:Key="ScrollBarThumbBorderBrush" Color="#000000" />
+  <Thickness x:Key="ScrollBarThumbBorderThickness">1</Thickness>
 </ResourceDictionary>

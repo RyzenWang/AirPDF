@@ -17,7 +17,12 @@ public sealed class PageViewModel : ObservableObject, IDisposable
     private const int MinRenderWidth = 320;
     private const int MaxRenderWidth = 2400;
     private const long MaxRenderPixels = 7_000_000;
-    private const double InteractionRenderScale = 0.65;
+    /// <summary>
+    /// 80% rather than 65%: at 150% DPI a 65% bitmap was upscaled 1.54x until the refine
+    /// landed, which read as a soft page on every fast scroll. 80% is 1.25x and roughly
+    /// 50% more pixels than the old target - still much cheaper than a full render.
+    /// </summary>
+    private const double InteractionRenderScale = 0.80;
 
     private readonly PdfPageRenderer _renderer;
     private readonly LocalizationService _localization;
@@ -420,8 +425,9 @@ public sealed class PageViewModel : ObservableObject, IDisposable
         {
             // The page may have kept an older, high-quality bitmap while the interaction
             // target was small, or may have finished a reduced render after the interaction
-            // ended. Either way, now is the time to refine it.
-            RequestRender();
+            // ended. Either way, now is the time to refine it - and it must not wait out the
+            // zoom/resize debounce, because the reader has already stopped.
+            RequestRender(skipDebounce: true);
         }
     }
 
@@ -513,10 +519,10 @@ public sealed class PageViewModel : ObservableObject, IDisposable
             LiveInk = [];
         }
     }
-    public void RequestRender()
+    public void RequestRender(bool skipDebounce = false)
     {
         _forceRender = true;
-        QueueRender();
+        QueueRender(skipDebounce);
     }
 
     public void SetHighlights(IReadOnlyList<PdfSearchRect> rects, IReadOnlyList<PdfSearchRect> activeRects)
@@ -580,7 +586,7 @@ public sealed class PageViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void QueueRender()
+    private void QueueRender(bool skipDebounce = false)
     {
         if (!_isActive)
         {
@@ -591,16 +597,20 @@ public sealed class PageViewModel : ObservableObject, IDisposable
         var cancellation = new CancellationTokenSource();
         _renderCancellation = cancellation;
         var generation = ++_renderGeneration;
-        _ = RenderAsync(generation, cancellation);
+        _ = RenderAsync(generation, cancellation, skipDebounce);
     }
 
-    private async Task RenderAsync(int generation, CancellationTokenSource cancellation)
+    private async Task RenderAsync(
+        int generation,
+        CancellationTokenSource cancellation,
+        bool skipDebounce)
     {
         try
         {
             // Debounce re-renders caused by zoom/resize, but do not make a page that has no
-            // bitmap at all wait 90 ms before it can show anything.
-            if (Image is not null)
+            // bitmap at all wait 90 ms before it can show anything, and do not hold back the
+            // refine after a scroll: that request is only made once the reader has stopped.
+            if (Image is not null && !skipDebounce)
             {
                 await Task.Delay(90, cancellation.Token);
             }
@@ -646,7 +656,7 @@ public sealed class PageViewModel : ObservableObject, IDisposable
             if (interacting && _interaction?.IsInteracting == false)
             {
                 // The interaction ended while this reduced render was in flight.
-                RequestRender();
+                RequestRender(skipDebounce: true);
             }
 
             if (_clearLiveInkAfterRender)
