@@ -236,11 +236,11 @@ words already had the geometry in hand and only had to keep it. Hit-testing stay
 words followed by one over the characters of the word that was hit, which keeps a click
 deterministic even where two glyph boxes overlap.
 
-Adjacent characters are merged into runs before they are painted. A rectangle per glyph would
-outline every letter of a selection, and every rectangle becomes a quad in a saved highlight, so
-the run is what keeps a highlight from exploding in size. Words still decide where a copied line
-breaks and whether a space belongs between two pieces of text; CJK text is one word per
-character, so it is unaffected either way.
+Adjacent characters, and then adjacent words on the same line, are merged into runs before they
+are painted. A rectangle per glyph would outline every letter of a selection, and a rectangle per
+word would leave the spaces uncovered, so a saved highlight or underline broke into one piece per
+word. Words still decide where a copied line breaks and whether a space belongs between two pieces
+of text; CJK text is one word per character, so it is merged into runs the same way.
 
 ## Annotations and saving
 

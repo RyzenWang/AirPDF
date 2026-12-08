@@ -193,6 +193,211 @@ public sealed class MainWindowViewModelTests : IDisposable
     }
 
     /// <summary>
+    /// A run of text is painted (and saved) a line at a time, not a word at a time. When the
+    /// selection stopped at every word edge, an underline or a highlight broke into one piece
+    /// per word, with the spaces left uncovered.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task TextSelection_AcrossTwoWords_PaintsAndSavesOneRun()
+    {
+        using var context = new TestContext();
+        await context.ViewModel.OpenPathAsync(SamplePath);
+
+        const int pageNumber = 8;
+        Assert.True(await context.ViewModel.EnsureTextLayerAsync(pageNumber));
+        var page = context.ViewModel.Pages[pageNumber - 1];
+
+        var (first, second) = page.Words
+            .Zip(page.Words.Skip(1))
+            .First(pair =>
+                IsLatin(pair.First) && IsLatin(pair.Second) &&
+                pair.First.CharCount >= 3 && pair.Second.CharCount >= 3 &&
+                SameLine(pair.First, pair.Second));
+
+        Assert.True(await context.ViewModel.BeginTextSelectionAsync(
+            pageNumber,
+            CenterOfChar(first, 0).X,
+            CenterOfChar(first, 0).Y,
+            clickCount: 1));
+        Assert.True(context.ViewModel.UpdateTextSelection(
+            pageNumber,
+            CenterOfChar(second, second.CharCount - 1).X,
+            CenterOfChar(second, second.CharCount - 1).Y));
+        context.ViewModel.CompleteTextSelection();
+
+        Assert.Equal(first.Text + " " + second.Text, context.ViewModel.GetSelectedText());
+
+        // One rectangle covers both words and the space between them.
+        var rect = Assert.Single(page.SelectionRects);
+        Assert.True(rect.X <= first.Bounds.X + 0.0005, "the run does not start at the first word");
+        Assert.True(
+            rect.X + rect.Width >= second.Bounds.X + second.Bounds.Width - 0.0005,
+            "the run does not reach the end of the second word");
+        Assert.True(
+            rect.Width > first.Bounds.Width + second.Bounds.Width,
+            "the space between the words is not part of the run");
+
+        // The annotations are written from the same run, so the underline and the highlight
+        // are continuous instead of one quad per word.
+        Assert.True(context.ViewModel.UnderlineSelectionCommand.CanExecute(null));
+        await context.ViewModel.UnderlineSelectionCommand.ExecuteAsync(null);
+        await context.ViewModel.HighlightSelectionCommand.ExecuteAsync(null);
+        await context.ViewModel.SaveDocumentCommand.ExecuteAsync(null);
+
+        using var probe = new PdfDocumentService();
+        await probe.OpenAsync(SamplePath);
+        var underline = Assert.Single(
+            await probe.GetMarkupAsync(SamplePath, pageNumber),
+            markup => markup.Kind == PdfMarkupKind.Underline).TextMarkup!;
+        Assert.Single(underline.Quads);
+        Assert.Single(Assert.Single(await probe.GetHighlightsAsync(SamplePath, pageNumber)).Quads);
+
+        static bool IsLatin(PdfTextWord word) =>
+            word.Text.All(character => character < '\u0080');
+
+        static bool SameLine(PdfTextWord left, PdfTextWord right) =>
+            Math.Abs(
+                (left.Bounds.Y + (left.Bounds.Height / 2)) -
+                (right.Bounds.Y + (right.Bounds.Height / 2))) <
+            Math.Min(left.Bounds.Height, right.Bounds.Height) * 0.5 &&
+            right.Bounds.X > left.Bounds.X;
+
+        static (double X, double Y) CenterOfChar(PdfTextWord word, int index)
+        {
+            var bounds = word.Chars[index].Bounds;
+            return (bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2));
+        }
+    }
+
+    /// <summary>
+    /// A selection that crosses a line break must keep one run per line: joining the end of a
+    /// line to the start of the next would underline the margin instead of the text. Selecting
+    /// from the middle of one line to the middle of the next still covers several words on each,
+    /// so a word-by-word selection would show those pieces instead.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task TextSelection_AcrossALineBreak_KeepsOneRunPerLine()
+    {
+        using var context = new TestContext();
+        await context.ViewModel.OpenPathAsync(SamplePath);
+
+        const int pageNumber = 5;
+        Assert.True(await context.ViewModel.EnsureTextLayerAsync(pageNumber));
+        var page = context.ViewModel.Pages[pageNumber - 1];
+
+        var lines = new List<List<PdfTextWord>>();
+        foreach (var word in page.Words)
+        {
+            var line = lines.LastOrDefault();
+            if (line is null ||
+                Math.Abs(CenterY(line[^1]) - CenterY(word)) > word.Bounds.Height * 0.5)
+            {
+                lines.Add([word]);
+            }
+            else
+            {
+                line.Add(word);
+            }
+        }
+
+        // The longest body line and the line directly under it: both are plain prose, so every
+        // gap in them is a word space and the runs are expected to cover each line whole. The
+        // footer is a line too, but it sits far below and its letter-spaced words are not prose.
+        var pair = lines
+            .Zip(lines.Skip(1))
+            .Where(candidate =>
+                candidate.First.Count >= 8 && candidate.Second.Count >= 4 &&
+                candidate.Second[0].Bounds.Y - candidate.First[^1].Bounds.Y <
+                    candidate.First[^1].Bounds.Height * 4)
+            .OrderByDescending(candidate => candidate.First.Count)
+            .First();
+        var firstLine = pair.First;
+        var secondLine = pair.Second;
+
+        var first = firstLine[1];
+        var second = secondLine[^2];
+
+        Assert.True(await context.ViewModel.BeginTextSelectionAsync(
+            pageNumber,
+            CenterOfChar(first, first.CharCount - 1).X,
+            CenterOfChar(first, first.CharCount - 1).Y,
+            clickCount: 1));
+        Assert.True(context.ViewModel.UpdateTextSelection(
+            pageNumber,
+            CenterOfChar(second, second.CharCount - 1).X,
+            CenterOfChar(second, second.CharCount - 1).Y));
+        context.ViewModel.CompleteTextSelection();
+
+        // One run for the rest of the first line, one for the second line up to the last word.
+        // A word-per-rectangle selection would have produced about twice as many.
+        Assert.Equal(2, page.SelectionRects.Count);
+        Assert.True(page.SelectionRects[0].Width > first.Bounds.Width);
+        Assert.True(page.SelectionRects[1].Width > second.Bounds.Width);
+
+        static double CenterY(PdfTextWord word) => word.Bounds.Y + (word.Bounds.Height / 2);
+
+        static (double X, double Y) CenterOfChar(PdfTextWord word, int index)
+        {
+            var bounds = word.Chars[index].Bounds;
+            return (bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2));
+        }
+    }
+
+    /// <summary>
+    /// A wide gap on one line is a real break, not a word space: a column gutter or a tab stop
+    /// must not be painted over just because the two pieces happen to share a baseline.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task TextSelection_AcrossAWideGap_KeepsTheBreak()
+    {
+        using var context = new TestContext();
+        await context.ViewModel.OpenPathAsync(SamplePath);
+
+        const int pageNumber = 1;
+        Assert.True(await context.ViewModel.EnsureTextLayerAsync(pageNumber));
+        var page = context.ViewModel.Pages[pageNumber - 1];
+
+        // The cover line is letter-spaced and ends with "NOTES / 2026"; the slash is separated
+        // from the last letter by a gap far wider than any word space.
+        var (first, second) = page.Words
+            .Zip(page.Words.Skip(1))
+            .First(pair =>
+                SameLine(pair.First, pair.Second) &&
+                pair.First.CharCount >= 1 && pair.Second.CharCount >= 1 &&
+                Gap(pair.First, pair.Second) >
+                    Math.Max(pair.First.Bounds.Height, pair.Second.Bounds.Height) * 2);
+
+        Assert.True(await context.ViewModel.BeginTextSelectionAsync(
+            pageNumber,
+            CenterOfChar(first, first.CharCount - 1).X,
+            CenterOfChar(first, first.CharCount - 1).Y,
+            clickCount: 1));
+        Assert.True(context.ViewModel.UpdateTextSelection(
+            pageNumber,
+            CenterOfChar(second, 0).X,
+            CenterOfChar(second, 0).Y));
+        context.ViewModel.CompleteTextSelection();
+
+        Assert.Equal(2, page.SelectionRects.Count);
+
+        static bool SameLine(PdfTextWord left, PdfTextWord right) =>
+            Math.Abs(
+                (left.Bounds.Y + (left.Bounds.Height / 2)) -
+                (right.Bounds.Y + (right.Bounds.Height / 2))) <
+            Math.Min(left.Bounds.Height, right.Bounds.Height) * 0.5 &&
+            right.Bounds.X > left.Bounds.X;
+
+        static double Gap(PdfTextWord left, PdfTextWord right) =>
+            right.Bounds.X - (left.Bounds.X + left.Bounds.Width);
+
+        static (double X, double Y) CenterOfChar(PdfTextWord word, int index)
+        {
+            var bounds = word.Chars[index].Bounds;
+            return (bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2));
+        }
+    }
+
+    /// <summary>
     /// Text selection is not a tool that can run beside drawing or erasing: the pointer belongs
     /// to exactly one of them. Leaving a selection highlighted while the eraser is on made it
     /// look as if both modes were active.

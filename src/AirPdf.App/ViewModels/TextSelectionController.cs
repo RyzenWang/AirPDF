@@ -21,6 +21,15 @@ namespace AirPdf.App.ViewModels;
 /// </remarks>
 public sealed class TextSelectionController
 {
+    /// <summary>
+    /// How wide a gap between two runs may be and still count as the space inside one line,
+    /// measured against the taller run's box. A column gutter is wider than this.
+    /// </summary>
+    private const double WordSpaceRatio = 0.9;
+
+    /// <summary>How wide a gap between two characters may be and still count as kerning.</summary>
+    private const double CharacterGapRatio = 0.35;
+
     private readonly Func<IReadOnlyList<PageViewModel>> _pages;
     private readonly Func<TextLayerLoader?> _textLoader;
     private readonly HashSet<int> _selectedPages = [];
@@ -284,9 +293,10 @@ public sealed class TextSelectionController
     }
 
     /// <summary>
-    /// Paints a character range as one rectangle per run of characters instead of one per
-    /// character: a rectangle per letter outlines every glyph, and a saved highlight stores one
-    /// quad per rectangle, so the run is also what keeps a highlight from exploding in size.
+    /// Paints a character range as one rectangle per run of text instead of one per character
+    /// or per word: a rectangle per glyph outlines every letter, and a rectangle per word
+    /// leaves a gap at every space, so a saved highlight or underline broke into pieces there.
+    /// A run is also what keeps a highlight from exploding in size.
     /// </summary>
     private static List<PdfSearchRect> BuildRects(
         PageViewModel page,
@@ -304,7 +314,39 @@ public sealed class TextSelectionController
                 index == to.WordIndex ? to.CharIndex : word.CharCount - 1);
         }
 
-        return rects;
+        return MergeRunsAcrossWords(rects);
+    }
+
+    /// <summary>
+    /// Joins rectangles that continue the same line of text, so the gap between two words is
+    /// covered as well. Without this, every word became its own quad in the annotation and
+    /// PDFium drew a separate underline (or highlight band) for each one.
+    /// </summary>
+    private static List<PdfSearchRect> MergeRunsAcrossWords(List<PdfSearchRect> rects)
+    {
+        if (rects.Count < 2)
+        {
+            return rects;
+        }
+
+        var merged = new List<PdfSearchRect>(rects.Count);
+        var run = rects[0];
+        for (var index = 1; index < rects.Count; index++)
+        {
+            var next = rects[index];
+            if (Joins(run, next, WordSpaceRatio))
+            {
+                run = Union(run, next);
+            }
+            else
+            {
+                merged.Add(run);
+                run = next;
+            }
+        }
+
+        merged.Add(run);
+        return merged;
     }
 
     private static void AppendWordRects(
@@ -330,7 +372,7 @@ public sealed class TextSelectionController
         for (var index = from + 1; index <= to; index++)
         {
             var next = word.Chars[index].Bounds;
-            if (Joins(run, next))
+            if (Joins(run, next, CharacterGapRatio))
             {
                 run = Union(run, next);
             }
@@ -345,10 +387,12 @@ public sealed class TextSelectionController
     }
 
     /// <summary>
-    /// True when two character boxes belong to the same run of text: they sit on the same line
-    /// and the gap between them is kerning rather than a break.
+    /// True when two boxes belong to the same run of text: they sit on the same line and the
+    /// gap between them is no wider than <paramref name="gapRatio"/> of the taller box. Kerning
+    /// uses a small ratio; the space between two words on a line uses a wide one, while a column
+    /// gutter or a tab stop stays wider than either and ends the run.
     /// </summary>
-    private static bool Joins(PdfSearchRect run, PdfSearchRect next)
+    private static bool Joins(PdfSearchRect run, PdfSearchRect next, double gapRatio)
     {
         var verticalOverlap =
             Math.Min(run.Y + run.Height, next.Y + next.Height) - Math.Max(run.Y, next.Y);
@@ -358,8 +402,8 @@ public sealed class TextSelectionController
         }
 
         var gap = next.X - (run.X + run.Width);
-        return gap <= Math.Max(0.004, run.Height * 0.35) &&
-               gap >= -Math.Max(0.004, next.Width);
+        var limit = Math.Max(0.004, Math.Max(run.Height, next.Height) * gapRatio);
+        return gap <= limit && gap >= -Math.Max(0.004, next.Width);
     }
 
     private static PdfSearchRect Union(PdfSearchRect left, PdfSearchRect right)
