@@ -344,11 +344,11 @@ public sealed class MainWindowViewModelTests : IDisposable
     }
 
     /// <summary>
-    /// A wide gap on one line is a real break, not a word space: a column gutter or a tab stop
-    /// must not be painted over just because the two pieces happen to share a baseline.
+    /// A gap far wider than a word space is a real break: the cover's stat columns must not be
+    /// painted over just because the two labels happen to share a baseline.
     /// </summary>
     [AvaloniaFact]
-    public async Task TextSelection_AcrossAWideGap_KeepsTheBreak()
+    public async Task TextSelection_AcrossSeparateColumns_KeepsTheBreak()
     {
         using var context = new TestContext();
         await context.ViewModel.OpenPathAsync(SamplePath);
@@ -357,15 +357,14 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.True(await context.ViewModel.EnsureTextLayerAsync(pageNumber));
         var page = context.ViewModel.Pages[pageNumber - 1];
 
-        // The cover line is letter-spaced and ends with "NOTES / 2026"; the slash is separated
-        // from the last letter by a gap far wider than any word space.
+        // "PDFium" and "Avalonia" are the first two stat labels on the cover.
         var (first, second) = page.Words
             .Zip(page.Words.Skip(1))
             .First(pair =>
                 SameLine(pair.First, pair.Second) &&
                 pair.First.CharCount >= 1 && pair.Second.CharCount >= 1 &&
                 Gap(pair.First, pair.Second) >
-                    Math.Max(pair.First.Bounds.Height, pair.Second.Bounds.Height) * 2);
+                    Math.Max(pair.First.Bounds.Height, pair.Second.Bounds.Height) * 6);
 
         Assert.True(await context.ViewModel.BeginTextSelectionAsync(
             pageNumber,
@@ -389,6 +388,149 @@ public sealed class MainWindowViewModelTests : IDisposable
 
         static double Gap(PdfTextWord left, PdfTextWord right) =>
             right.Bounds.X - (left.Bounds.X + left.Bounds.Width);
+
+        static (double X, double Y) CenterOfChar(PdfTextWord word, int index)
+        {
+            var bounds = word.Chars[index].Bounds;
+            return (bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2));
+        }
+    }
+
+    /// <summary>
+    /// Full-width punctuation leaves a wide gap between its inked box and the next word, but
+    /// the gap is still a word space: a highlight over the paragraph has to cover it. This is
+    /// the mixed Chinese/English paragraph on page 7 of the sample.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task TextSelection_AcrossFullWidthPunctuation_CoversEveryWordSpace()
+    {
+        using var context = new TestContext();
+        await context.ViewModel.OpenPathAsync(SamplePath);
+
+        const int pageNumber = 7;
+        Assert.True(await context.ViewModel.EnsureTextLayerAsync(pageNumber));
+        var page = context.ViewModel.Pages[pageNumber - 1];
+        var words = page.Words;
+
+        var start = Enumerable.Range(0, words.Count - 3).First(index =>
+            words[index].Text == "它" &&
+            words[index + 1].Text == "使" &&
+            words[index + 2].Text == "用" &&
+            words[index + 3].Text == "PDFium");
+        var end = Enumerable.Range(start + 2, words.Count - start - 2).First(index =>
+            words[index].Text == "功" &&
+            words[index + 1].Text == "能" &&
+            words[index + 2].Text == "。") + 2;
+
+        Assert.True(await context.ViewModel.BeginTextSelectionAsync(
+            pageNumber,
+            CenterOfChar(words[start], 0).X,
+            CenterOfChar(words[start], 0).Y,
+            clickCount: 1));
+        Assert.True(context.ViewModel.UpdateTextSelection(
+            pageNumber,
+            CenterOfChar(words[end], words[end].CharCount - 1).X,
+            CenterOfChar(words[end], words[end].CharCount - 1).Y));
+        context.ViewModel.CompleteTextSelection();
+
+        Assert.StartsWith("它使用 PDFium", context.ViewModel.GetSelectedText());
+        Assert.EndsWith("功能。", context.ViewModel.GetSelectedText());
+
+        // The paragraph wraps once, so it is two runs; every word gap within a line is inside
+        // one of them, including the wide gaps after ， and 、.
+        var rects = page.SelectionRects;
+        Assert.Equal(2, rects.Count);
+
+        for (var index = start; index < end; index++)
+        {
+            var current = words[index];
+            var next = words[index + 1];
+            if (next.Bounds.X < current.Bounds.X)
+            {
+                // A wrapped line starts at the left margin again.
+                continue;
+            }
+
+            var gapX = ((current.Bounds.X + current.Bounds.Width) + next.Bounds.X) / 2;
+            var gapY = current.Bounds.Y + (current.Bounds.Height / 2);
+            Assert.Contains(
+                rects,
+                rect => gapX >= rect.X && gapX <= rect.X + rect.Width &&
+                        gapY >= rect.Y && gapY <= rect.Y + rect.Height);
+        }
+
+        // The saved annotation uses those runs: one quad per wrapped line, not one per word.
+        await context.ViewModel.HighlightSelectionCommand.ExecuteAsync(null);
+        await context.ViewModel.SaveDocumentCommand.ExecuteAsync(null);
+        using var probe = new PdfDocumentService();
+        await probe.OpenAsync(SamplePath);
+        var highlight = Assert.Single(await probe.GetHighlightsAsync(SamplePath, pageNumber));
+        Assert.Equal(2, highlight.Quads.Count);
+
+        static (double X, double Y) CenterOfChar(PdfTextWord word, int index)
+        {
+            var bounds = word.Chars[index].Bounds;
+            return (bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2));
+        }
+    }
+
+    /// <summary>
+    /// A letter-spaced heading is one run even though the tracking makes every word space
+    /// several glyphs wide. Edge paints the whole line continuously; so should the reader.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task TextSelection_AcrossLetterSpacedHeading_IsOneRun()
+    {
+        using var context = new TestContext();
+        await context.ViewModel.OpenPathAsync(SamplePath);
+
+        const int pageNumber = 2;
+        Assert.True(await context.ViewModel.EnsureTextLayerAsync(pageNumber));
+        var page = context.ViewModel.Pages[pageNumber - 1];
+        var words = page.Words;
+
+        var start = Enumerable.Range(0, words.Count - 10).First(index =>
+            words[index].Text == "C" &&
+            words[index + 1].Text == "H" &&
+            words[index + 2].Text == "A" &&
+            words[index + 3].Text == "P" &&
+            words[index + 4].Text == "T" &&
+            words[index + 5].Text == "E" &&
+            words[index + 6].Text == "R" &&
+            words[index + 7].Text == "O" &&
+            words[index + 8].Text == "N" &&
+            words[index + 9].Text == "E");
+        var end = Enumerable.Range(start, words.Count - start - 6).First(index =>
+            words[index].Text == "B" &&
+            words[index + 1].Text == "E" &&
+            words[index + 2].Text == "T" &&
+            words[index + 3].Text == "T" &&
+            words[index + 4].Text == "E" &&
+            words[index + 5].Text == "R") + 5;
+
+        Assert.True(await context.ViewModel.BeginTextSelectionAsync(
+            pageNumber,
+            CenterOfChar(words[start], 0).X,
+            CenterOfChar(words[start], 0).Y,
+            clickCount: 1));
+        Assert.True(context.ViewModel.UpdateTextSelection(
+            pageNumber,
+            CenterOfChar(words[end], words[end].CharCount - 1).X,
+            CenterOfChar(words[end], words[end].CharCount - 1).Y));
+        context.ViewModel.CompleteTextSelection();
+
+        Assert.StartsWith("C", context.ViewModel.GetSelectedText());
+        Assert.EndsWith("R", context.ViewModel.GetSelectedText());
+
+        // One run covers the whole heading, including the wide gaps around the middle dot.
+        Assert.Single(page.SelectionRects);
+
+        await context.ViewModel.HighlightSelectionCommand.ExecuteAsync(null);
+        await context.ViewModel.SaveDocumentCommand.ExecuteAsync(null);
+        using var probe = new PdfDocumentService();
+        await probe.OpenAsync(SamplePath);
+        var highlight = Assert.Single(await probe.GetHighlightsAsync(SamplePath, pageNumber));
+        Assert.Single(highlight.Quads);
 
         static (double X, double Y) CenterOfChar(PdfTextWord word, int index)
         {

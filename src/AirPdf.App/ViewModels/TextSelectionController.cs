@@ -22,10 +22,13 @@ namespace AirPdf.App.ViewModels;
 public sealed class TextSelectionController
 {
     /// <summary>
-    /// How wide a gap between two runs may be and still count as the space inside one line,
-    /// measured against the taller run's box. A column gutter is wider than this.
+    /// How wide a gap between two runs may be and still count as a word space on one line,
+    /// measured against the taller run's box. Letter-spaced headings stretch the spaces between
+    /// words to several times a glyph box, and a full-width punctuation mark leaves a similar
+    /// gap even with no space character; both are still word spaces. The text layer's reading
+    /// order keeps columns apart, so only an unusually wide gap ends a run.
     /// </summary>
-    private const double WordSpaceRatio = 0.9;
+    private const double WordSpaceRatio = 4.0;
 
     /// <summary>How wide a gap between two characters may be and still count as kerning.</summary>
     private const double CharacterGapRatio = 0.35;

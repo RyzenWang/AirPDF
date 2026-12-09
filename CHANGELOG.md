@@ -4,14 +4,15 @@ All notable changes to AirPDF are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning once it reaches 1.0.
 
-## [0.9.4] - 2026-12-08
+## [0.9.4] - 2026-12-09
 
 ### Fixed
 
 - Highlights, underlines, strikethroughs, and squiggles run continuously across the words of a
   line instead of stopping at every word boundary. Selection rectangles were built one per word,
   and every rectangle became its own annotation quad, so PDFium drew a separate mark for each
-  word and left the spaces between them uncovered.
+  word and left the spaces between them uncovered. Letter-spaced headings and the wide gaps after
+  full-width punctuation are covered too.
 
 ## [0.9.3] - 2026-12-03
 
