@@ -50,8 +50,13 @@ small .NET application with a hand-built Avalonia interface.
 
 ![Search with page highlights](docs/search.png)
 
+![OCR makes a scanned page selectable, then Select all picks the whole page](docs/ocr-select-all.gif)
+
 The Windows screenshots show the 0.6 titlebar, where the document tabs and window controls
 share the top row. macOS and Linux keep their native window frame and the tab bar below it.
+The OCR recording is from the current build: the page starts as an image, the recognition
+pass adds a text layer, and **Select all** in the page menu then marks every recognized
+character in the document.
 
 ## Features
 
