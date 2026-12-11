@@ -119,7 +119,7 @@ public sealed class OcrAppIntegrationTests : IDisposable
     [AvaloniaFact]
     public void OcrButton_StartsWholeDocumentRecognition()
     {
-        var services = new AppServices(_settingsDirectory);
+        var services = new AppServices(_settingsDirectory, new StubOcrModelInstaller { IsInstalled = true });
         var window = new MainWindow(services, new StubWindowService(), null, restoreWindowPosition: true);
         var viewModel = Assert.IsType<MainWindowViewModel>(window.DataContext);
 
@@ -128,11 +128,23 @@ public sealed class OcrAppIntegrationTests : IDisposable
         Assert.Same(viewModel.RecognizeDocumentTextCommand, button.Command);
         Assert.False(button.IsVisible);
 
-        // The caret next to the OCR button mirrors the pen's caret menu.
+        // The caret opens the scope rows and the high-accuracy switch, mirroring the pen's
+        // palette; the whole-document row carries the selected/default styling.
         var menuButton = window.FindControl<Button>("OcrMenuButton");
         Assert.NotNull(menuButton);
-        var flyout = Assert.IsType<MenuFlyout>(menuButton.Flyout);
-        Assert.Equal(3, flyout.Items.OfType<MenuItem>().Count());
+        var flyout = Assert.IsType<Flyout>(menuButton.Flyout);
+        var panel = Assert.IsType<StackPanel>(flyout.Content);
+        var controls = AllControls(panel).ToList();
+
+        var whole = Assert.Single(controls.OfType<Button>(), control => control.Name == "OcrWholeDocumentItem");
+        var page = Assert.Single(controls.OfType<Button>(), control => control.Name == "OcrPageItem");
+        Assert.NotNull(whole.Content);
+        Assert.NotNull(page.Content);
+        Assert.Contains("selected", whole.Classes);
+        var accuracySwitch = Assert.Single(
+            controls.OfType<ToggleSwitch>(),
+            control => control.Name == "OcrAccuracySwitch");
+        Assert.True(accuracySwitch.IsEnabled);
     }
 
     [AvaloniaFact]
@@ -213,9 +225,10 @@ public sealed class OcrAppIntegrationTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void ToggleOcrAccuracy_UpdatesServiceAndPersistsSetting()
+    public async Task ToggleOcrAccuracy_WithInstalledModel_SwitchesAndPersists()
     {
-        var services = new AppServices(_settingsDirectory);
+        var installer = new StubOcrModelInstaller { IsInstalled = true };
+        var services = new AppServices(_settingsDirectory, installer);
         using var documents = new PdfDocumentService();
         var viewModel = new MainWindowViewModel(
             services,
@@ -228,14 +241,15 @@ public sealed class OcrAppIntegrationTests : IDisposable
         Assert.False(viewModel.IsOcrAccurate);
         Assert.Equal(OcrQuality.Fast, services.Ocr.Quality);
 
-        viewModel.ToggleOcrAccuracyCommand.Execute(null);
+        await viewModel.ToggleOcrAccuracyCommand.ExecuteAsync(null);
 
         Assert.True(viewModel.IsOcrAccurate);
         Assert.Equal(OcrQuality.Accurate, services.Ocr.Quality);
         Assert.Equal("accurate", services.Settings.OcrQuality);
         Assert.Equal("accurate", new SettingsService(_settingsDirectory).Load().OcrQuality);
+        Assert.Equal(0, installer.InstallCount);
 
-        viewModel.ToggleOcrAccuracyCommand.Execute(null);
+        await viewModel.ToggleOcrAccuracyCommand.ExecuteAsync(null);
 
         Assert.False(viewModel.IsOcrAccurate);
         Assert.Equal(OcrQuality.Fast, services.Ocr.Quality);
@@ -246,12 +260,10 @@ public sealed class OcrAppIntegrationTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task HighAccuracyMode_RecognizesScannedPage()
+    public async Task ToggleOcrAccuracy_WithoutModel_DownloadsThenEnables()
     {
-        var scannedPath = Path.Combine(_fixtureDirectory, "scanned-accurate.pdf");
-        CreateImageOnlyPdf(scannedPath);
-
-        var services = new AppServices(_settingsDirectory);
+        var installer = new StubOcrModelInstaller();
+        var services = new AppServices(_settingsDirectory, installer);
         using var documents = new PdfDocumentService();
         var viewModel = new MainWindowViewModel(
             services,
@@ -260,21 +272,67 @@ public sealed class OcrAppIntegrationTests : IDisposable
             new PdfTextService(documents),
             new StubDialogService(),
             new StubWindowService());
-        await viewModel.OpenPathAsync(scannedPath);
-        viewModel.ToggleOcrAccuracyCommand.Execute(null);
 
-        await viewModel.RecognizePageTextCommand.ExecuteAsync(null);
+        await viewModel.ToggleOcrAccuracyCommand.ExecuteAsync(null);
 
-        Assert.False(viewModel.IsOcrRunning);
-        Assert.Equal(services.Localization.T("L.OcrDone"), viewModel.StatusMessage);
-        Assert.True(viewModel.Pages[0].HasTextLayer);
-
-        viewModel.SearchQuery = "PDF";
-        await viewModel.SearchCommand.ExecuteAsync(null);
-        Assert.True(viewModel.HasSearchResults);
+        Assert.Equal(1, installer.InstallCount);
+        Assert.True(installer.IsInstalled);
+        Assert.True(viewModel.IsOcrAccurate);
+        Assert.Equal(OcrQuality.Accurate, services.Ocr.Quality);
+        Assert.False(viewModel.IsOcrModelDownloading);
+        Assert.Equal(services.Localization.T("L.OcrModelDownloadReady"), viewModel.StatusMessage);
 
         viewModel.Dispose();
         services.Dispose();
+    }
+
+    [AvaloniaFact]
+    public async Task ToggleOcrAccuracy_DownloadFailure_StaysOnFastModel()
+    {
+        var installer = new StubOcrModelInstaller { Fail = true };
+        var services = new AppServices(_settingsDirectory, installer);
+        using var documents = new PdfDocumentService();
+        var viewModel = new MainWindowViewModel(
+            services,
+            documents,
+            new PdfSearchService(documents),
+            new PdfTextService(documents),
+            new StubDialogService(),
+            new StubWindowService());
+
+        await viewModel.ToggleOcrAccuracyCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, installer.InstallCount);
+        Assert.False(viewModel.IsOcrAccurate);
+        Assert.Equal(OcrQuality.Fast, services.Ocr.Quality);
+        Assert.Equal("fast", services.Settings.OcrQuality);
+        Assert.False(viewModel.IsOcrModelDownloading);
+        Assert.Equal(services.Localization.T("L.OcrModelDownloadFailed"), viewModel.StatusMessage);
+
+        viewModel.Dispose();
+        services.Dispose();
+    }
+
+    private static IEnumerable<Control> AllControls(Control root)
+    {
+        yield return root;
+        if (root is Panel panel)
+        {
+            foreach (var child in panel.Children.OfType<Control>())
+            {
+                foreach (var descendant in AllControls(child))
+                {
+                    yield return descendant;
+                }
+            }
+        }
+        else if (root is ContentControl { Content: Control content })
+        {
+            foreach (var descendant in AllControls(content))
+            {
+                yield return descendant;
+            }
+        }
     }
 
     /// <summary>Builds a PDF whose pages are rendered images, like a scan.</summary>
@@ -327,6 +385,34 @@ public sealed class OcrAppIntegrationTests : IDisposable
         }
         catch (IOException)
         {
+        }
+    }
+
+    private sealed class StubOcrModelInstaller : IOcrModelInstaller
+    {
+        public string ModelDirectory { get; } =
+            Path.Combine(Path.GetTempPath(), "airpdf-stub-ocr-models");
+
+        public bool IsInstalled { get; set; }
+
+        public bool Fail { get; set; }
+
+        public int InstallCount { get; private set; }
+
+        public Task InstallAsync(
+            IProgress<double>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            InstallCount++;
+            if (Fail)
+            {
+                throw new OcrModelDownloadException("small_det.onnx", new IOException("offline"));
+            }
+
+            progress?.Report(0.5);
+            IsInstalled = true;
+            progress?.Report(1);
+            return Task.CompletedTask;
         }
     }
 

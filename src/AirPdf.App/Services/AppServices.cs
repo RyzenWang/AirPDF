@@ -9,7 +9,7 @@ namespace AirPdf.App.Services;
 /// </summary>
 public sealed class AppServices : IDisposable
 {
-    public AppServices(string? settingsDirectory = null)
+    public AppServices(string? settingsDirectory = null, IOcrModelInstaller? ocrModels = null)
     {
         SettingsService = new SettingsService(settingsDirectory);
         Settings = SettingsService.Load();
@@ -17,11 +17,37 @@ public sealed class AppServices : IDisposable
         Localization.Apply(Settings.Language);
         Theme = new ThemeService(SettingsService, Settings);
         Updates = new UpdateService();
+        OcrModels = ocrModels ?? new OcrModelDownloader(
+            settingsDirectory is null
+                ? DefaultModelDirectory()
+                : Path.Combine(settingsDirectory, "ocr-models"));
+
+        var quality = string.Equals(Settings.OcrQuality, "accurate", StringComparison.OrdinalIgnoreCase) &&
+                      OcrModels.IsInstalled
+            ? OcrQuality.Accurate
+            : OcrQuality.Fast;
+        if (quality == OcrQuality.Fast &&
+            string.Equals(Settings.OcrQuality, "accurate", StringComparison.OrdinalIgnoreCase))
+        {
+            // The cached model was removed (or the app moved to a new cache version): fall
+            // back to the embedded model instead of failing the first OCR pass.
+            Settings.OcrQuality = "fast";
+            SettingsService.Save(Settings);
+        }
+
         Ocr = new OcrTextService(
-            string.Equals(Settings.OcrQuality, "accurate", StringComparison.OrdinalIgnoreCase)
-                ? OcrQuality.Accurate
-                : OcrQuality.Fast);
+            requestedQuality => requestedQuality == OcrQuality.Accurate
+                ? new SimdPaddleOcrEngine(OcrModels.ModelDirectory)
+                : new SimdPaddleOcrEngine(),
+            quality);
     }
+
+    private static string DefaultModelDirectory() =>
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "AirPdf",
+            "models",
+            OcrModelDownloader.Version);
 
     public SettingsService SettingsService { get; }
 
@@ -32,6 +58,12 @@ public sealed class AppServices : IDisposable
     public ThemeService Theme { get; }
 
     public UpdateService Updates { get; }
+
+    /// <summary>
+    /// Optional high-accuracy model cache. The embedded tiny model needs no installer; the
+    /// small model downloads on first use and can be checked/installed from the OCR menu.
+    /// </summary>
+    public IOcrModelInstaller OcrModels { get; }
 
     /// <summary>
     /// One OCR service for the whole process: the PP-OCRv6 models are expensive to load
@@ -57,6 +89,7 @@ public sealed class AppServices : IDisposable
     public void Dispose()
     {
         Ocr.Dispose();
+        (OcrModels as IDisposable)?.Dispose();
         Theme.Dispose();
         Localization.Dispose();
     }

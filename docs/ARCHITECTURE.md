@@ -46,7 +46,8 @@ front end.
 `OcrTextService` (`AirPdf.Core/Services/Ocr`)
 
 - Renders a page without annotations at 200 DPI, runs PP-OCRv6 through
-  `Sdcb.SimdPaddleOCR` (pure managed CPU inference, embedded tiny model), and converts the
+  `Sdcb.SimdPaddleOCR` (pure managed CPU inference, embedded tiny model, optional downloaded
+small model), and converts the
   line/character boxes into the same `PdfTextPage` shape the PDFium text layer uses.
 - Text pages keep the PDFium layer; OCR only runs for pages that have none. A document-wide
   pass skips pages that already have text and reports progress per page.
@@ -265,9 +266,10 @@ of text; CJK text is one word per character, so it is merged into runs the same 
 
 Scanned PDFs have no text layer at all, so search and selection find nothing. The toolbar's
 OCR button (and the "may be scanned" hint in the search panel) runs the embedded PP-OCRv6 tiny
-model over every page that has no text layer; the caret menu next to the button can run the
-same pass on just the current page. This is deliberately reader-initiated: recognition costs
-0.25-0.55 s per page on the AOT baseline and is never started just because a document opened.
+model over every page that has no text layer; the caret flyout next to the button can run the
+same pass on just the current page, and can switch to the optional high-accuracy small model.
+This is deliberately reader-initiated: recognition costs 0.25-0.55 s per page on the AOT
+baseline and is never started just because a document opened.
 
 The path is:
 
@@ -280,14 +282,19 @@ The path is:
    background lane, with `renderAnnotations: false` so the reader's highlights and ink do not
    become OCR input. The annotation flag is part of the render request key, so an OCR render
    cannot supersede the visible page render.
-3. `Sdcb.SimdPaddleOCR` (PP-OCRv6 tiny or small, CPU backend) returns lines with quads,
-   scores and CTC character boxes. Both models are assembly resources: no download, no
-   temporary files, no native OCR library, and the same managed files on every RID.
-   `OcrTextService.Quality` selects tiny (default) or small; the OCR menu toggles it,
-   persists the choice as `AppSettings.OcrQuality`, and disables the toggle while a pass is
-   running. Switching models disposes the current engine so the next pass loads the other
-   one; the small model roughly doubles recognition time and OCR memory, and adds about
-   30 MB to the AOT output.
+3. `Sdcb.SimdPaddleOCR` (PP-OCRv6 tiny by default; optional small, CPU backend) returns
+   lines with quads, scores and CTC character boxes. The tiny model and dictionary are
+   assembly resources: no download, no temporary files, no native OCR library, and the same
+   managed files on every RID. `OcrTextService.Quality` selects tiny or small; the small
+   model is an optional download, not part of the installer. The OCR flyout's switch calls
+   `OcrModelDownloader`, which downloads the pinned three files (about 30 MB) into
+   `%LOCALAPPDATA%\AirPdf\models\<version>`, verifies their SHA-256 hashes, writes a
+   completion marker, and only then changes the quality. Mirrors are tried in order; a
+   failed or cancelled download never enables the mode. Switching quality disposes the
+   current engine so the next pass loads the other model; small roughly doubles recognition
+   time while the AOT output stays around 63 MB. The choice is persisted as
+   `AppSettings.OcrQuality`, and the switch is disabled while a pass is running. The line
+   orientation classifier stays embedded in both modes.
 4. `OcrTextPageBuilder` normalizes the boxes to 0..1 top-left display space (rotation is
    already applied by the renderer), splits Latin words at spaces and CJK into one word per
    character, and keeps per-character boxes.
@@ -438,8 +445,10 @@ is missing.
 - No cloud sync or telemetry.
 - No web view. The UI and renderer are native to the process.
 - No plugin system yet. Keep changes small and composable.
-- OCR never runs automatically and never uploads anything: the model ships in the app, and a
-  scanned page stays an image until the reader asks for recognition.
+- OCR never runs automatically and never uploads our documents: the standard model ships in
+  the app, and a scanned page stays an image until the reader asks for recognition. The
+  optional high-accuracy model is the only OCR download, and it is fetched only when the
+  reader turns that mode on.
 
 ## Tests
 

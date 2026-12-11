@@ -548,17 +548,91 @@
                     Width="8"
                     Height="8" />
               <Button.Flyout>
-                <MenuFlyout Placement="BottomEdgeAlignedRight">
-                  <MenuItem Header="{DynamicResource L.OcrDocument}"
-                            Command="{Binding RecognizeDocumentTextCommand}" />
-                  <MenuItem Header="{DynamicResource L.OcrPageItem}"
-                            Command="{Binding RecognizePageTextCommand}" />
-                  <MenuItem Header="{DynamicResource L.OcrHighAccuracy}"
-                            ToggleType="CheckBox"
-                            IsChecked="{Binding IsOcrAccurate, Mode=OneWay}"
-                            IsEnabled="{Binding CanChangeOcrQuality}"
-                            Command="{Binding ToggleOcrAccuracyCommand}" />
-                </MenuFlyout>
+                <Flyout Placement="BottomEdgeAlignedRight">
+                  <StackPanel Width="300" Margin="2" Spacing="2">
+                    <TextBlock Text="{DynamicResource L.OcrScopeLabel}"
+                               Classes="eyebrow"
+                               Margin="8,4,8,3" />
+                    <Button x:Name="OcrWholeDocumentItem"
+                            Classes="ocrMenuRow selected"
+                            Command="{Binding RecognizeDocumentTextCommand}"
+                            AutomationProperties.Name="{DynamicResource L.OcrDocument}"
+                            Click="OnOcrActionClick">
+                      <Grid ColumnDefinitions="18,*,Auto" VerticalAlignment="Center">
+                        <Path Data="{StaticResource IconCheck}"
+                              Stroke="{DynamicResource AccentBrush}"
+                              StrokeThickness="1.8"
+                              StrokeLineCap="Round"
+                              Stretch="Uniform"
+                              Width="11"
+                              Height="11"
+                              VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{DynamicResource L.OcrDocument}"
+                                   VerticalAlignment="Center"
+                                   TextWrapping="Wrap" />
+                        <Border Grid.Column="2"
+                                Background="{DynamicResource AccentSoftBrush}"
+                                CornerRadius="4"
+                                Padding="5,1"
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center">
+                          <TextBlock Text="{DynamicResource L.OcrDefault}"
+                                     FontSize="10"
+                                     Foreground="{DynamicResource AccentBrush}" />
+                        </Border>
+                      </Grid>
+                    </Button>
+                    <Button x:Name="OcrPageItem"
+                            Classes="ocrMenuRow"
+                            Command="{Binding RecognizePageTextCommand}"
+                            AutomationProperties.Name="{DynamicResource L.OcrPageItem}"
+                            Click="OnOcrActionClick">
+                      <Grid ColumnDefinitions="18,*" VerticalAlignment="Center">
+                        <Border Width="18" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{DynamicResource L.OcrPageItem}"
+                                   VerticalAlignment="Center"
+                                   TextWrapping="Wrap" />
+                      </Grid>
+                    </Button>
+                    <Border Height="1"
+                            Background="{DynamicResource BorderBrush}"
+                            Margin="8,5" />
+                    <Grid ColumnDefinitions="*,Auto" Margin="8,2,8,3">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="{DynamicResource L.OcrHighAccuracy}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{DynamicResource L.OcrHighAccuracyHint}"
+                                   Classes="caption"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap" />
+                      </StackPanel>
+                      <ToggleSwitch x:Name="OcrAccuracySwitch"
+                                    Grid.Column="1"
+                                    Margin="12,0,0,0"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="{DynamicResource L.OcrHighAccuracy}"
+                                    IsChecked="{Binding IsOcrAccurate, Mode=OneWay}"
+                                    IsEnabled="{Binding CanToggleOcrAccuracy}"
+                                    OnContent="{DynamicResource L.On}"
+                                    OffContent="{DynamicResource L.Off}"
+                                    Click="OnOcrAccuracySwitchClick" />
+                    </Grid>
+                    <StackPanel IsVisible="{Binding IsOcrModelDownloading}"
+                                Margin="8,2,8,4"
+                                Spacing="3">
+                      <ProgressBar Minimum="0"
+                                   Maximum="1"
+                                   Height="4"
+                                   Value="{Binding OcrModelDownloadProgress}" />
+                      <TextBlock Text="{Binding OcrModelDownloadText}"
+                                 Classes="caption"
+                                 Foreground="{DynamicResource TextSecondaryBrush}"
+                                 TextWrapping="Wrap" />
+                    </StackPanel>
+                  </StackPanel>
+                </Flyout>
               </Button.Flyout>
             </Button>
           </StackPanel>

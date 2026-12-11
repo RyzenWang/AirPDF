@@ -1,13 +1,15 @@
 using Sdcb.SimdPaddleOCR;
-using Sdcb.SimdPaddleOCR.Models.ChineseV6Small;
 using Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny;
+using Sdcb.SimdPaddleOCR.Models.TextLineOrientation;
 
 namespace AirPdf.Core.Services.Ocr;
 
 /// <summary>
-/// PP-OCRv6 (Chinese/English, tiny or small) through Sdcb.SimdPaddleOCR. The model is
-/// embedded in the referenced model package, so no download or temporary file is involved,
-/// and the engine runs entirely on the CPU so AirPDF keeps its "no native libraries" AOT shape.
+/// PP-OCRv6 (Chinese/English) through Sdcb.SimdPaddleOCR. The default tiny model is embedded
+/// in the referenced model package. The high-accuracy small model is not embedded: when a
+/// model directory is supplied, the detector, recogniser and dictionary are read from the
+/// files the reader downloaded, and the line-orientation classifier still comes from the
+/// embedded shared package. Inference runs entirely on the CPU either way.
 /// </summary>
 /// <remarks>
 /// The first <see cref="Recognize"/> call loads and warms the models (tens of milliseconds
@@ -16,12 +18,19 @@ namespace AirPdf.Core.Services.Ocr;
 /// </remarks>
 public sealed class SimdPaddleOcrEngine : IOcrEngine
 {
-    private readonly OcrQuality _quality;
+    private readonly string? _modelDirectory;
     private readonly object _gate = new();
     private PaddleOcrAll? _ocr;
     private bool _disposed;
 
-    public SimdPaddleOcrEngine(OcrQuality quality = OcrQuality.Fast) => _quality = quality;
+    /// <param name="downloadedSmallModelDirectory">
+    /// Directory holding <see cref="OcrSmallModelFiles"/> for the high-accuracy model, or
+    /// null/empty to use the embedded tiny model.
+    /// </param>
+    public SimdPaddleOcrEngine(string? downloadedSmallModelDirectory = null) =>
+        _modelDirectory = string.IsNullOrWhiteSpace(downloadedSmallModelDirectory)
+            ? null
+            : downloadedSmallModelDirectory;
 
     public bool IsAvailable
     {
@@ -75,15 +84,26 @@ public sealed class SimdPaddleOcrEngine : IOcrEngine
         }
     }
 
-    private PaddleOcrAll Load() =>
-        PaddleOcrAll.Load(
-            _quality == OcrQuality.Accurate ? ChineseV6SmallModels.Default : ChineseV6TinyModels.Default,
-            new PaddleOcrOptions
-            {
-                Detector = new() { Backend = OcrBackend.Cpu },
-                Classifier = new() { Backend = OcrBackend.Cpu },
-                Recognizer = new() { Backend = OcrBackend.Cpu }
-            });
+    private PaddleOcrAll Load()
+    {
+        var options = new PaddleOcrOptions
+        {
+            Detector = new() { Backend = OcrBackend.Cpu },
+            Classifier = new() { Backend = OcrBackend.Cpu },
+            Recognizer = new() { Backend = OcrBackend.Cpu }
+        };
+
+        if (_modelDirectory is null)
+        {
+            return PaddleOcrAll.Load(ChineseV6TinyModels.Default, options);
+        }
+
+        using var detection = File.OpenRead(Path.Combine(_modelDirectory, OcrSmallModelFiles.Detection));
+        using var recognition = File.OpenRead(Path.Combine(_modelDirectory, OcrSmallModelFiles.Recognition));
+        using var dictionary = File.OpenRead(Path.Combine(_modelDirectory, OcrSmallModelFiles.Dictionary));
+        using var classifier = TextLineOrientationModel.Provider.OpenRead();
+        return PaddleOcrAll.Load(detection, classifier, recognition, dictionary, options);
+    }
 
     private static OcrPage Convert(PaddleOcrResult result)
     {

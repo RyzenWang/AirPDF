@@ -21,10 +21,11 @@ semantic versioning once it reaches 1.0.
   ticks each page as it finishes, and the status bar shows determinate progress with cancel.
   When the pass ends, the lines that just became searchable flash once. The animations are
   skipped when Windows' "show animations" setting is off.
-- OCR can switch to a high-accuracy mode from the OCR menu: the embedded PP-OCRv6 model
-  moves from tiny to small, which is about twice as slow and heavier in memory but
-  recognizes hard scans more reliably. The choice is remembered. Both models ship inside
-  the app, so the Windows AOT output grows to about 93 MB and the feature stays offline.
+- OCR can switch to a high-accuracy mode from the OCR flyout: the optional PP-OCRv6 small
+  model is downloaded on first use (about 30 MB, SHA-256 verified, cached locally) and is
+  roughly twice as slow as tiny but recognises hard scans more reliably. The switch is
+  off by default; standard OCR stays fully embedded and offline. If the download fails, the
+  toggle stays off and a localized error is shown.
 
 ## [0.9.4] - 2026-12-09
 

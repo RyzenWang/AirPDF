@@ -370,6 +370,12 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnOcrActionClick(object? sender, RoutedEventArgs e) =>
+        OcrMenuButton.Flyout?.Hide();
+
+    private void OnOcrAccuracySwitchClick(object? sender, RoutedEventArgs e) =>
+        _viewModel.ToggleOcrAccuracyCommand.Execute(null);
+
     private void OnMarkupColorClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Control { Tag: MarkupColor color })

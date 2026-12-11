@@ -38,15 +38,14 @@ public sealed class OcrTextService : IDisposable
     private OcrQuality _quality = OcrQuality.Fast;
     private bool _disposed;
 
-    /// <summary>Uses the embedded tiny model by default.</summary>
+    /// <summary>Uses the embedded tiny model; the high-accuracy model needs a configured factory.</summary>
     public OcrTextService()
-        : this(quality => new SimdPaddleOcrEngine(quality), OcrQuality.Fast)
-    {
-    }
-
-    /// <summary>Uses the embedded tiny or small model.</summary>
-    public OcrTextService(OcrQuality quality)
-        : this(factoryQuality => new SimdPaddleOcrEngine(factoryQuality), quality)
+        : this(
+            quality => quality == OcrQuality.Fast
+                ? new SimdPaddleOcrEngine()
+                : throw new InvalidOperationException(
+                    "The downloadable high-accuracy OCR model is not configured."),
+            OcrQuality.Fast)
     {
     }
 
@@ -59,8 +58,12 @@ public sealed class OcrTextService : IDisposable
         _engine = engine;
     }
 
-    private OcrTextService(Func<OcrQuality, IOcrEngine> engineFactory, OcrQuality quality)
+    /// <summary>Creates engines from a caller-supplied quality factory (the app's model cache).</summary>
+    public OcrTextService(
+        Func<OcrQuality, IOcrEngine> engineFactory,
+        OcrQuality quality = OcrQuality.Fast)
     {
+        ArgumentNullException.ThrowIfNull(engineFactory);
         _engineFactory = engineFactory;
         _quality = quality;
     }

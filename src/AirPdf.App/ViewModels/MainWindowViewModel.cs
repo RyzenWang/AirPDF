@@ -407,6 +407,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _ocrCompletionVisible;
 
+    /// <summary>True while the optional high-accuracy OCR model is downloading.</summary>
+    [ObservableProperty]
+    private bool _isOcrModelDownloading;
+
+    /// <summary>0..1 progress of the model download shown in the OCR flyout.</summary>
+    [ObservableProperty]
+    private double _ocrModelDownloadProgress;
+
+    /// <summary>Localized "downloading model… n%" line shown in the OCR flyout.</summary>
+    [ObservableProperty]
+    private string _ocrModelDownloadText = string.Empty;
+
+    /// <summary>Model download state used to cancel the transfer when the window closes.</summary>
+    private CancellationTokenSource? _ocrModelDownloadCancellation;
+
     /// <summary>Progress line shown in the status bar while OCR runs; empty when idle.</summary>
     [ObservableProperty]
     private string _ocrStatusText = string.Empty;
@@ -582,8 +597,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>True when the high-accuracy PP-OCRv6 small model is selected.</summary>
     public bool IsOcrAccurate => _services.Ocr.Quality == OcrQuality.Accurate;
 
-    /// <summary>Model switches are refused while a recognition pass is running.</summary>
-    public bool CanChangeOcrQuality => !IsOcrRunning;
+    /// <summary>Model switches and downloads are refused while recognition is running.</summary>
+    public bool CanToggleOcrAccuracy => !IsOcrRunning && !IsOcrModelDownloading && !IsBusy;
 
     public bool IsWelcomeVisible => !IsDocumentOpen && !IsBusy;
 
@@ -3383,20 +3398,101 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void CancelOcr() => CancelSafely(_ocrCancellation);
 
     /// <summary>
-    /// Switches the process-wide OCR model between tiny and small and remembers the choice.
-    /// Disabled while a pass runs because the service disposes the old model safely but the
-    /// current pass would otherwise change model halfway through.
+    /// Switches between the embedded tiny model and the optional high-accuracy small model.
+    /// The first enable downloads about 30 MB into the local model cache; the switch stays
+    /// off and the reader gets a localized error if every mirror fails.
     /// </summary>
-    [RelayCommand]
-    private void ToggleOcrAccuracy()
+    [RelayCommand(CanExecute = nameof(CanToggleOcrAccuracy))]
+    private async Task ToggleOcrAccuracyAsync()
     {
-        if (IsOcrRunning)
+        if (!CanToggleOcrAccuracy || _disposed)
         {
             return;
         }
 
-        var accurate = !IsOcrAccurate;
-        _services.Ocr.Quality = accurate ? OcrQuality.Accurate : OcrQuality.Fast;
+        if (IsOcrAccurate)
+        {
+            ApplyOcrQuality(OcrQuality.Fast);
+            return;
+        }
+
+        if (_services.OcrModels.IsInstalled)
+        {
+            ApplyOcrQuality(OcrQuality.Accurate);
+            return;
+        }
+
+        var cancellation = new CancellationTokenSource();
+        _ocrModelDownloadCancellation = cancellation;
+        IsOcrModelDownloading = true;
+        OcrModelDownloadProgress = 0;
+        OcrModelDownloadText = _localization.T("L.OcrModelDownloadStarting");
+
+        var progress = new Progress<double>(value =>
+        {
+            if (!ReferenceEquals(_ocrModelDownloadCancellation, cancellation))
+            {
+                return;
+            }
+
+            OcrModelDownloadProgress = Math.Clamp(value, 0, 1);
+            OcrModelDownloadText = _localization.Format(
+                "L.OcrModelDownloading",
+                (int)Math.Round(OcrModelDownloadProgress * 100));
+        });
+
+        try
+        {
+            await _services.OcrModels
+                .InstallAsync(progress, cancellation.Token)
+                .ConfigureAwait(true);
+
+            if (!ReferenceEquals(_ocrModelDownloadCancellation, cancellation))
+            {
+                return;
+            }
+
+            ApplyOcrQuality(OcrQuality.Accurate);
+            ShowStatus(_localization.T("L.OcrModelDownloadReady"));
+        }
+        catch (OperationCanceledException)
+        {
+            if (!_disposed)
+            {
+                ShowStatus(_localization.T("L.OcrModelDownloadCancelled"));
+            }
+        }
+        catch (Exception unexpected)
+        {
+            CrashLog.Write("OcrModelDownload", unexpected);
+            if (!_disposed)
+            {
+                ShowStatus(_localization.T("L.OcrModelDownloadFailed"));
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_ocrModelDownloadCancellation, cancellation))
+            {
+                _ocrModelDownloadCancellation = null;
+            }
+
+            cancellation.Dispose();
+            if (!_disposed)
+            {
+                IsOcrModelDownloading = false;
+                OcrModelDownloadProgress = 0;
+                OcrModelDownloadText = string.Empty;
+                // Re-sync the switch when a failed download must leave it off.
+                OnPropertyChanged(nameof(IsOcrAccurate));
+            }
+        }
+    }
+
+    private void ApplyOcrQuality(OcrQuality quality)
+    {
+        var accurate = quality == OcrQuality.Accurate;
+        _services.Ocr.Quality = quality;
         _settings.OcrQuality = accurate ? "accurate" : "fast";
         _settingsService.Save(_settings);
 
@@ -4982,6 +5078,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         RecognizeDocumentTextCommand.NotifyCanExecuteChanged();
         RecognizePageTextCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanRecognizeText));
+        OnPropertyChanged(nameof(CanToggleOcrAccuracy));
+        ToggleOcrAccuracyCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
@@ -5026,9 +5124,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnIsOcrRunningChanged(bool value)
     {
         OnPropertyChanged(nameof(CanRecognizeText));
-        OnPropertyChanged(nameof(CanChangeOcrQuality));
+        OnPropertyChanged(nameof(CanToggleOcrAccuracy));
         RecognizeDocumentTextCommand.NotifyCanExecuteChanged();
         RecognizePageTextCommand.NotifyCanExecuteChanged();
+        ToggleOcrAccuracyCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnIsOcrModelDownloadingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanToggleOcrAccuracy));
+        ToggleOcrAccuracyCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnOcrCompletionVisibleChanged(bool value) =>
@@ -5253,6 +5358,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         CancelSafely(_loadCancellation);
         CancelSafely(_searchCancellation);
         CancelSafely(_ocrCancellation);
+        CancelSafely(_ocrModelDownloadCancellation);
+        _ocrModelDownloadCancellation = null;
         CancelSafely(_detailsCancellation);
         _detailsCancellation = null;
         _reading.Dispose();

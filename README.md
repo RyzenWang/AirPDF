@@ -81,13 +81,14 @@ share the top row. macOS and Linux keep their native window frame and the tab ba
 - **Full-text search** with page-grouped results, in-page match highlights, and progress
   while a long document is scanned.
 - **Text recognition (OCR) for scanned PDFs** — the toolbar OCR button recognizes the whole
-  document by default, and its caret menu can recognize only the current page. Pages that
-  already have a text layer are skipped. A **high-accuracy mode** switches the embedded
-  PP-OCRv6 model from tiny to small (roughly twice the time and memory, better on hard
-  scans); the menu remembers the choice. While OCR runs, a scan beam crosses the page, the
-  button shows live progress, and each finished page ticks in the thumbnail rail; the lines
-  that become searchable flash once at the end. Inference is pure managed CPU code with no
-  native OCR library and nothing is downloaded at run time.
+  document by default, and its caret flyout can recognize only the current page. Pages that
+  already have a text layer are skipped. A **high-accuracy mode** downloads the larger
+  PP-OCRv6 small model (about 30 MB, one time only) and is roughly twice as slow but more
+  reliable on hard scans; the standard tiny model is embedded, so normal OCR works
+  completely offline and never downloads anything. While OCR runs, a scan beam crosses the
+  page, the button shows live progress, and each finished page ticks in the thumbnail rail;
+  the lines that become searchable flash once at the end. Inference is pure managed CPU code
+  with no native OCR library.
 - **Text selection and copy** — drag across text and pages, double-click a
   word, `Ctrl+A` selects the document (up to 1,000 pages), and `Ctrl+C` copies the result.
 - **Remembers your place** in every document, including the offset within the
@@ -160,7 +161,7 @@ share the top row. macOS and Linux keep their native window frame and the tab ba
 | Rendering | PDFium | The same open-source engine used by browsers; one document handle stays open while reading. |
 | Raster transport | SkiaSharp | Fast, predictable pixel handling. |
 | Text layer | PDFium (`FPDFText_*`) | Characters arrive in reading order from the engine that renders the page, so search, selection, and rotated pages agree with what is drawn. PDFium also supplies metadata and the outline, loaded only when the reader opens those panels. |
-| OCR | `Sdcb.SimdPaddleOCR` (PP-OCRv6 tiny + small) | Pure managed PP-OCRv6 inference; both models are embedded, so scanned pages become searchable offline without a native OCR library. Tiny is the default and small is the high-accuracy mode. |
+| OCR | `Sdcb.SimdPaddleOCR` (PP-OCRv6 tiny; small downloaded on demand) | Pure managed PP-OCRv6 inference; tiny is embedded and works offline, while the optional high-accuracy small model downloads once on request. Scanned pages become searchable without a native OCR library. |
 | MVVM | CommunityToolkit.Mvvm | Small, source-generated, no framework lock-in. |
 | Compilation | NativeAOT (Windows, Linux, macOS) | No JIT at startup: measured 0.7 s to first window against 5.0 s on Windows. |
 

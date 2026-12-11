@@ -54,3 +54,14 @@ public enum OcrQuality
     /// <summary>PP-OCRv6 small: roughly twice the time and memory, higher accuracy on hard scans.</summary>
     Accurate
 }
+
+
+/// <summary>File names of the downloadable PP-OCRv6 small model inside its cache directory.</summary>
+public static class OcrSmallModelFiles
+{
+    public const string Detection = "small_det.onnx";
+    public const string Recognition = "small_rec.onnx";
+    public const string Dictionary = "rec_keys.txt";
+
+    public static readonly string[] All = [Detection, Recognition, Dictionary];
+}

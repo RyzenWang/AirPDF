@@ -29,10 +29,11 @@ All three builds are published with NativeAOT. Everything is compiled ahead of
 time, so the app starts in well under a second instead of several: measured to first window
 on Windows, 0.7 s against 5.0 s for the trimmed JIT build, with the rest of the time spread
 across Avalonia initialisation, XAML loading and first layout rather than any single slow
-call. The Windows output is larger uncompressed (about 93 MB against 28 MB, because it carries
-both PP-OCRv6 OCR model sets), but Velopack compresses the payload, so the installer and
-portable archive grow correspondingly. Linux ships a
-tar.gz of the AOT output; macOS builds one pkg per architecture the same way.
+call. The Windows output is larger uncompressed (about 63 MB against 28 MB) because it is a
+NativeAOT build that embeds the standard OCR model. Velopack compresses the payload, so the
+installer and portable archive stay similar in size. The optional high-accuracy OCR model is
+not bundled: it is downloaded into the reader's local model cache when first enabled. Linux
+ships a tar.gz of the AOT output; macOS builds one pkg per architecture the same way.
 
 NativeAOT links against the glibc of the machine that builds it, and `ubuntu-latest` (24.04)
 produced a binary that demanded `GLIBC_2.38` and refused to start on 22.04. The Linux jobs

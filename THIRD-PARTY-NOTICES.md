@@ -14,7 +14,8 @@ components that are distributed with, or required by, the application.
 | PDFium | BSD-3-Clause | https://pdfium.googlesource.com/pdfium/ |
 | SkiaSharp | MIT | https://github.com/mono/SkiaSharp |
 | Sdcb.SimdPaddleOCR | Apache-2.0 | https://github.com/sdcb/SimdPaddleOCR |
-| PP-OCRv6 tiny models and dictionary (PaddleOCR) | Apache-2.0 | https://github.com/PaddlePaddle/PaddleOCR |
+| PP-OCRv6 tiny models and dictionary (PaddleOCR, embedded) | Apache-2.0 | https://github.com/PaddlePaddle/PaddleOCR |
+| PP-OCRv6 small models and dictionary (PaddleOCR, downloaded on demand) | Apache-2.0 | https://github.com/PaddlePaddle/PaddleOCR |
 | Velopack | MIT | https://github.com/velopack/velopack |
 | Inter typeface | SIL Open Font License 1.1 | https://rsms.me/inter/ |
 | Lucide icons (adapted line geometry) | ISC | https://lucide.dev |
@@ -117,7 +118,12 @@ embeds the glyphs needed to display it.
 
 AirPDF includes `Sdcb.SimdPaddleOCR`, a pure managed PaddleOCR inference
 engine, together with the embedded PP-OCRv6 tiny detection/recognition models
-and dictionary it loads.
+and dictionary it loads. The optional high-accuracy mode downloads the
+PP-OCRv6 small detection/recognition models and dictionary from the pinned
+upstream Sdcb.SimdPaddleOCR repository (commit
+`6c879aad45de8fcf870a65c9531d3bc7da72fb77`) into the reader's local model
+cache; those files are Apache-2.0 PaddleOCR models and are verified against
+SHA-256 hashes in `OcrModelDownloader`.
 
 - SimdPaddleOCR: Copyright 2026 Sdcb.PaddleOCR contributors. Apache-2.0.
   https://github.com/sdcb/SimdPaddleOCR

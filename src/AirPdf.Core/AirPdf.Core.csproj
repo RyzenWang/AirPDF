@@ -20,7 +20,7 @@
     -->
     <PackageReference Include="PDFtoImage" Version="5.4.0" />
     <PackageReference Include="Sdcb.SimdPaddleOCR" Version="3.0.0" />
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ChineseV6Small" Version="1.0.0" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny" Version="1.0.1" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TextLineOrientation" Version="1.0.0" />
   </ItemGroup>
 </Project>
