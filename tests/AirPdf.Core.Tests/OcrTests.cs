@@ -228,6 +228,19 @@ public sealed class OcrIntegrationTests
         });
     }
 
+    [Fact]
+    public void OcrTextService_QualityCanBeSelected()
+    {
+        using var engine = new FakeOcrEngine();
+        using var service = new OcrTextService(engine);
+
+        Assert.Equal(OcrQuality.Fast, service.Quality);
+
+        service.Quality = OcrQuality.Accurate;
+
+        Assert.Equal(OcrQuality.Accurate, service.Quality);
+    }
+
     private static PdfTextPage BuildOcrPage(int pageNumber, string text)
     {
         var line = new OcrLine(

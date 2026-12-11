@@ -3,6 +3,7 @@ using AirPdf.App.ViewModels;
 using AirPdf.App.Views;
 using AirPdf.Core.Models;
 using AirPdf.Core.Services;
+using AirPdf.Core.Services.Ocr;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using SkiaSharp;
@@ -131,7 +132,7 @@ public sealed class OcrAppIntegrationTests : IDisposable
         var menuButton = window.FindControl<Button>("OcrMenuButton");
         Assert.NotNull(menuButton);
         var flyout = Assert.IsType<MenuFlyout>(menuButton.Flyout);
-        Assert.Equal(2, flyout.Items.OfType<MenuItem>().Count());
+        Assert.Equal(3, flyout.Items.OfType<MenuItem>().Count());
     }
 
     [AvaloniaFact]
@@ -206,6 +207,71 @@ public sealed class OcrAppIntegrationTests : IDisposable
         await viewModel.SearchCommand.ExecuteAsync(null);
         Assert.True(viewModel.HasSearchResults);
         Assert.Contains(viewModel.SearchResults, result => result.PageNumber == 1);
+
+        viewModel.Dispose();
+        services.Dispose();
+    }
+
+    [AvaloniaFact]
+    public void ToggleOcrAccuracy_UpdatesServiceAndPersistsSetting()
+    {
+        var services = new AppServices(_settingsDirectory);
+        using var documents = new PdfDocumentService();
+        var viewModel = new MainWindowViewModel(
+            services,
+            documents,
+            new PdfSearchService(documents),
+            new PdfTextService(documents),
+            new StubDialogService(),
+            new StubWindowService());
+
+        Assert.False(viewModel.IsOcrAccurate);
+        Assert.Equal(OcrQuality.Fast, services.Ocr.Quality);
+
+        viewModel.ToggleOcrAccuracyCommand.Execute(null);
+
+        Assert.True(viewModel.IsOcrAccurate);
+        Assert.Equal(OcrQuality.Accurate, services.Ocr.Quality);
+        Assert.Equal("accurate", services.Settings.OcrQuality);
+        Assert.Equal("accurate", new SettingsService(_settingsDirectory).Load().OcrQuality);
+
+        viewModel.ToggleOcrAccuracyCommand.Execute(null);
+
+        Assert.False(viewModel.IsOcrAccurate);
+        Assert.Equal(OcrQuality.Fast, services.Ocr.Quality);
+        Assert.Equal("fast", services.Settings.OcrQuality);
+
+        viewModel.Dispose();
+        services.Dispose();
+    }
+
+    [AvaloniaFact]
+    public async Task HighAccuracyMode_RecognizesScannedPage()
+    {
+        var scannedPath = Path.Combine(_fixtureDirectory, "scanned-accurate.pdf");
+        CreateImageOnlyPdf(scannedPath);
+
+        var services = new AppServices(_settingsDirectory);
+        using var documents = new PdfDocumentService();
+        var viewModel = new MainWindowViewModel(
+            services,
+            documents,
+            new PdfSearchService(documents),
+            new PdfTextService(documents),
+            new StubDialogService(),
+            new StubWindowService());
+        await viewModel.OpenPathAsync(scannedPath);
+        viewModel.ToggleOcrAccuracyCommand.Execute(null);
+
+        await viewModel.RecognizePageTextCommand.ExecuteAsync(null);
+
+        Assert.False(viewModel.IsOcrRunning);
+        Assert.Equal(services.Localization.T("L.OcrDone"), viewModel.StatusMessage);
+        Assert.True(viewModel.Pages[0].HasTextLayer);
+
+        viewModel.SearchQuery = "PDF";
+        await viewModel.SearchCommand.ExecuteAsync(null);
+        Assert.True(viewModel.HasSearchResults);
 
         viewModel.Dispose();
         services.Dispose();

@@ -31,12 +31,71 @@ public sealed class OcrTextService : IDisposable
     /// </summary>
     public const int RenderWidth = 1654;
 
-    private readonly IOcrEngine _engine;
+    private readonly Func<OcrQuality, IOcrEngine> _engineFactory;
+    private readonly IOcrEngine? _fixedEngine;
     private readonly object _gate = new();
+    private IOcrEngine? _engine;
+    private OcrQuality _quality = OcrQuality.Fast;
     private bool _disposed;
 
-    public OcrTextService(IOcrEngine? engine = null) =>
-        _engine = engine ?? new SimdPaddleOcrEngine();
+    /// <summary>Uses the embedded tiny model by default.</summary>
+    public OcrTextService()
+        : this(quality => new SimdPaddleOcrEngine(quality), OcrQuality.Fast)
+    {
+    }
+
+    /// <summary>Uses the embedded tiny or small model.</summary>
+    public OcrTextService(OcrQuality quality)
+        : this(factoryQuality => new SimdPaddleOcrEngine(factoryQuality), quality)
+    {
+    }
+
+    /// <summary>Test seam: an externally supplied engine (quality switching is a no-op).</summary>
+    public OcrTextService(IOcrEngine engine)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        _engineFactory = _ => engine;
+        _fixedEngine = engine;
+        _engine = engine;
+    }
+
+    private OcrTextService(Func<OcrQuality, IOcrEngine> engineFactory, OcrQuality quality)
+    {
+        _engineFactory = engineFactory;
+        _quality = quality;
+    }
+
+    /// <summary>
+    /// Which PP-OCRv6 model the next page uses. Changing it disposes the current model so the
+    /// next pass loads the other one; callers should not switch while a pass is running.
+    /// </summary>
+    public OcrQuality Quality
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _quality;
+            }
+        }
+        set
+        {
+            lock (_gate)
+            {
+                if (_quality == value || _disposed)
+                {
+                    return;
+                }
+
+                _quality = value;
+                if (_fixedEngine is null)
+                {
+                    _engine?.Dispose();
+                    _engine = null;
+                }
+            }
+        }
+    }
 
     /// <summary>False once the service (and its engine) has been disposed.</summary>
     public bool IsAvailable
@@ -45,7 +104,7 @@ public sealed class OcrTextService : IDisposable
         {
             lock (_gate)
             {
-                return !_disposed && _engine.IsAvailable;
+                return !_disposed && (_engine?.IsAvailable ?? true);
             }
         }
     }
@@ -83,6 +142,7 @@ public sealed class OcrTextService : IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            _engine ??= _engineFactory(_quality);
             result = _engine.Recognize(bitmap.GetPixelSpan(), bitmap.Width, bitmap.Height, bitmap.RowBytes);
         }
 
@@ -158,7 +218,8 @@ public sealed class OcrTextService : IDisposable
             }
 
             _disposed = true;
-            _engine.Dispose();
+            _engine?.Dispose();
+            _engine = null;
         }
     }
 }

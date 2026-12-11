@@ -553,6 +553,11 @@
                             Command="{Binding RecognizeDocumentTextCommand}" />
                   <MenuItem Header="{DynamicResource L.OcrPageItem}"
                             Command="{Binding RecognizePageTextCommand}" />
+                  <MenuItem Header="{DynamicResource L.OcrHighAccuracy}"
+                            ToggleType="CheckBox"
+                            IsChecked="{Binding IsOcrAccurate, Mode=OneWay}"
+                            IsEnabled="{Binding CanChangeOcrQuality}"
+                            Command="{Binding ToggleOcrAccuracyCommand}" />
                 </MenuFlyout>
               </Button.Flyout>
             </Button>

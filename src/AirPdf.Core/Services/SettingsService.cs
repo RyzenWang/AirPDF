@@ -22,6 +22,12 @@ public sealed class AppSettings
 
     public string Language { get; set; } = "en";
 
+    /// <summary>
+    /// OCR model: <c>fast</c> for PP-OCRv6 tiny (the default) or <c>accurate</c> for the
+    /// larger PP-OCRv6 small model. Unknown or missing values fall back to fast.
+    /// </summary>
+    public string OcrQuality { get; set; } = "fast";
+
     public bool SidebarVisible { get; set; } = true;
 
     public double WindowWidth { get; set; } = 1240;

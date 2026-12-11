@@ -43,3 +43,14 @@ public sealed record OcrLine(
 
 /// <summary>The raw result of one OCR pass over a raster.</summary>
 public sealed record OcrPage(IReadOnlyList<OcrLine> Lines);
+
+
+/// <summary>Trade-off between the fast tiny model and the more accurate small model.</summary>
+public enum OcrQuality
+{
+    /// <summary>PP-OCRv6 tiny: fastest, smallest model; the default.</summary>
+    Fast,
+
+    /// <summary>PP-OCRv6 small: roughly twice the time and memory, higher accuracy on hard scans.</summary>
+    Accurate
+}

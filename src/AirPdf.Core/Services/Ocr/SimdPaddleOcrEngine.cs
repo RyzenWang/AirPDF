@@ -1,12 +1,13 @@
 using Sdcb.SimdPaddleOCR;
+using Sdcb.SimdPaddleOCR.Models.ChineseV6Small;
 using Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny;
 
 namespace AirPdf.Core.Services.Ocr;
 
 /// <summary>
-/// PP-OCRv6 (Chinese/English, tiny) through Sdcb.SimdPaddleOCR. The model is embedded in
-/// the referenced model package, so no download or temporary file is involved, and the
-/// engine runs entirely on the CPU so AirPDF keeps its "no native libraries" AOT shape.
+/// PP-OCRv6 (Chinese/English, tiny or small) through Sdcb.SimdPaddleOCR. The model is
+/// embedded in the referenced model package, so no download or temporary file is involved,
+/// and the engine runs entirely on the CPU so AirPDF keeps its "no native libraries" AOT shape.
 /// </summary>
 /// <remarks>
 /// The first <see cref="Recognize"/> call loads and warms the models (tens of milliseconds
@@ -15,9 +16,12 @@ namespace AirPdf.Core.Services.Ocr;
 /// </remarks>
 public sealed class SimdPaddleOcrEngine : IOcrEngine
 {
+    private readonly OcrQuality _quality;
     private readonly object _gate = new();
     private PaddleOcrAll? _ocr;
     private bool _disposed;
+
+    public SimdPaddleOcrEngine(OcrQuality quality = OcrQuality.Fast) => _quality = quality;
 
     public bool IsAvailable
     {
@@ -71,9 +75,9 @@ public sealed class SimdPaddleOcrEngine : IOcrEngine
         }
     }
 
-    private static PaddleOcrAll Load() =>
+    private PaddleOcrAll Load() =>
         PaddleOcrAll.Load(
-            ChineseV6TinyModels.Default,
+            _quality == OcrQuality.Accurate ? ChineseV6SmallModels.Default : ChineseV6TinyModels.Default,
             new PaddleOcrOptions
             {
                 Detector = new() { Backend = OcrBackend.Cpu },

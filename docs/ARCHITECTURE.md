@@ -280,9 +280,14 @@ The path is:
    background lane, with `renderAnnotations: false` so the reader's highlights and ink do not
    become OCR input. The annotation flag is part of the render request key, so an OCR render
    cannot supersede the visible page render.
-3. `Sdcb.SimdPaddleOCR` (PP-OCRv6 tiny, CPU backend) returns lines with quads, scores and CTC
-   character boxes. The model is an assembly resource: no download, no temporary files, no
-   native OCR library, and the same managed files on every RID.
+3. `Sdcb.SimdPaddleOCR` (PP-OCRv6 tiny or small, CPU backend) returns lines with quads,
+   scores and CTC character boxes. Both models are assembly resources: no download, no
+   temporary files, no native OCR library, and the same managed files on every RID.
+   `OcrTextService.Quality` selects tiny (default) or small; the OCR menu toggles it,
+   persists the choice as `AppSettings.OcrQuality`, and disables the toggle while a pass is
+   running. Switching models disposes the current engine so the next pass loads the other
+   one; the small model roughly doubles recognition time and OCR memory, and adds about
+   30 MB to the AOT output.
 4. `OcrTextPageBuilder` normalizes the boxes to 0..1 top-left display space (rotation is
    already applied by the renderer), splits Latin words at spaces and CJK into one word per
    character, and keeps per-character boxes.

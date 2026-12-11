@@ -579,6 +579,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool CanRecognizeText =>
         IsDocumentOpen && !IsOcrRunning && !IsBusy && _services.Ocr.IsAvailable;
 
+    /// <summary>True when the high-accuracy PP-OCRv6 small model is selected.</summary>
+    public bool IsOcrAccurate => _services.Ocr.Quality == OcrQuality.Accurate;
+
+    /// <summary>Model switches are refused while a recognition pass is running.</summary>
+    public bool CanChangeOcrQuality => !IsOcrRunning;
+
     public bool IsWelcomeVisible => !IsDocumentOpen && !IsBusy;
 
     /// <summary>True for the window's home tab, which shows the welcome screen.</summary>
@@ -3377,6 +3383,28 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void CancelOcr() => CancelSafely(_ocrCancellation);
 
     /// <summary>
+    /// Switches the process-wide OCR model between tiny and small and remembers the choice.
+    /// Disabled while a pass runs because the service disposes the old model safely but the
+    /// current pass would otherwise change model halfway through.
+    /// </summary>
+    [RelayCommand]
+    private void ToggleOcrAccuracy()
+    {
+        if (IsOcrRunning)
+        {
+            return;
+        }
+
+        var accurate = !IsOcrAccurate;
+        _services.Ocr.Quality = accurate ? OcrQuality.Accurate : OcrQuality.Fast;
+        _settings.OcrQuality = accurate ? "accurate" : "fast";
+        _settingsService.Save(_settings);
+
+        OnPropertyChanged(nameof(IsOcrAccurate));
+        ShowStatus(_localization.T(accurate ? "L.OcrQualityAccurateOn" : "L.OcrQualityFastOn"));
+    }
+
+    /// <summary>
     /// Runs OCR over the whole document, or one page when <paramref name="singlePage"/> is
     /// set, publishing each finished page as it is ready. The pass is cancellable and resets
     /// its UI state in all exits.
@@ -4998,6 +5026,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnIsOcrRunningChanged(bool value)
     {
         OnPropertyChanged(nameof(CanRecognizeText));
+        OnPropertyChanged(nameof(CanChangeOcrQuality));
         RecognizeDocumentTextCommand.NotifyCanExecuteChanged();
         RecognizePageTextCommand.NotifyCanExecuteChanged();
     }

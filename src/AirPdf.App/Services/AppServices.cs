@@ -17,7 +17,10 @@ public sealed class AppServices : IDisposable
         Localization.Apply(Settings.Language);
         Theme = new ThemeService(SettingsService, Settings);
         Updates = new UpdateService();
-        Ocr = new OcrTextService();
+        Ocr = new OcrTextService(
+            string.Equals(Settings.OcrQuality, "accurate", StringComparison.OrdinalIgnoreCase)
+                ? OcrQuality.Accurate
+                : OcrQuality.Fast);
     }
 
     public SettingsService SettingsService { get; }
