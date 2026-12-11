@@ -264,15 +264,16 @@ of text; CJK text is one word per character, so it is merged into runs the same 
 ## OCR
 
 Scanned PDFs have no text layer at all, so search and selection find nothing. The toolbar's
-OCR button (and the "may be scanned" hint in the search panel) run the embedded PP-OCRv6 tiny
-model over the rendered page. This is deliberately reader-initiated: recognition costs
-0.25-0.55 s per page on the AOT baseline and is never started just because a document opened.
+OCR button (and the "may be scanned" hint in the search panel) runs the embedded PP-OCRv6 tiny
+model over every page that has no text layer. This is deliberately reader-initiated:
+recognition costs 0.25-0.55 s per page on the AOT baseline and is never started just because a
+document opened.
 
 The path is:
 
-1. `MainWindowViewModel.RecognizePageTextAsync` / `RecognizeDocumentTextAsync` first make sure
-   the page really has no PDFium text layer (`EnsureTextLayerAsync`); a page with words is
-   skipped with a status message.
+1. `MainWindowViewModel.RecognizeDocumentTextAsync` starts a cancellable pass. Pages that
+   already have a PDFium text layer are skipped (and counted as skipped in the progress),
+   so OCR-ing a mixed document only renders and recognizes the image-only pages.
 2. `OcrTextService` asks `PdfDocumentService` for a render at 1654 px (A4 at 200 DPI) in the
    background lane, with `renderAnnotations: false` so the reader's highlights and ink do not
    become OCR input. The annotation flag is part of the render request key, so an OCR render

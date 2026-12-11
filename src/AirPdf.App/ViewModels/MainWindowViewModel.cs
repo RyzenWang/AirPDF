@@ -3322,32 +3322,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand(CanExecute = nameof(CanRecognizeText))]
-    private async Task RecognizePageTextAsync()
-    {
-        if (!CanRecognizeText || _document is null)
-        {
-            return;
-        }
-
-        var page = Pages.FirstOrDefault(candidate => candidate.Number == CurrentPage);
-        if (page is null)
-        {
-            return;
-        }
-
-        // The text layer is lazy, so a page that shows no words may simply not have been
-        // parsed yet. Load it once; if it does have words, OCRing it would waste a render.
-        await EnsureTextLayerAsync(page.Number).ConfigureAwait(true);
-        if (page.HasTextLayer)
-        {
-            ShowStatus(_localization.T("L.OcrAlreadyHasText"));
-            return;
-        }
-
-        await RunOcrAsync([page.Number], documentWide: false).ConfigureAwait(true);
-    }
-
-    [RelayCommand(CanExecute = nameof(CanRecognizeText))]
     private async Task RecognizeDocumentTextAsync()
     {
         if (!CanRecognizeText || _document is null || PageCount <= 0)
@@ -3355,19 +3329,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        await RunOcrAsync(null, documentWide: true).ConfigureAwait(true);
+        await RunOcrAsync().ConfigureAwait(true);
     }
 
     [RelayCommand]
     private void CancelOcr() => CancelSafely(_ocrCancellation);
 
     /// <summary>
-    /// Runs OCR for one page or the whole document, publishing each finished page as soon
-    /// as it is ready. The pass is cancellable and resets its UI state in all exits.
+    /// Runs OCR over every page that has no text layer yet, publishing each finished page
+    /// as soon as it is ready. The pass is cancellable and resets its UI state in all exits.
     /// </summary>
-    private async Task RunOcrAsync(IReadOnlyList<int>? pageNumbers, bool documentWide)
+    private async Task RunOcrAsync()
     {
-        if (_document is null || _disposed)
+        if (_document is null || _disposed || PageCount <= 0)
         {
             return;
         }
@@ -3377,9 +3351,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var cancellation = new CancellationTokenSource();
         _ocrCancellation = cancellation;
 
-        var totalPages = documentWide ? PageCount : pageNumbers?.Count ?? 0;
         IsOcrRunning = true;
-        OcrStatusText = _localization.Format("L.OcrProgressFormat", 0, totalPages);
+        OcrStatusText = _localization.Format("L.OcrProgressFormat", 0, PageCount);
 
         var progress = new Progress<OcrProgress>(value =>
         {
@@ -3394,49 +3367,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         try
         {
-            if (documentWide)
+            var recognizedPages = await _services.Ocr.RecognizeDocumentAsync(
+                    _documentService,
+                    FilePath,
+                    _password,
+                    progress,
+                    (page, token) => PublishOcrTextPageAsync(document, page, token),
+                    cancellation.Token)
+                .ConfigureAwait(true);
+
+            if (!cancellation.IsCancellationRequested && ReferenceEquals(_document, document))
             {
-                var recognizedPages = await _services.Ocr.RecognizeDocumentAsync(
-                        _documentService,
-                        FilePath,
-                        _password,
-                        progress,
-                        (page, token) => PublishOcrTextPageAsync(document, page, token),
-                        cancellation.Token)
-                    .ConfigureAwait(true);
-
-                if (!cancellation.IsCancellationRequested && ReferenceEquals(_document, document))
-                {
-                    ShowStatus(_localization.T(
-                        recognizedPages.Count > 0 ? "L.OcrDocumentDone" : "L.OcrAlreadyHasText"));
-                }
-            }
-            else
-            {
-                var pages = pageNumbers ?? [];
-                for (var index = 0; index < pages.Count; index++)
-                {
-                    var page = await _services.Ocr.RecognizePageAsync(
-                            _documentService,
-                            FilePath,
-                            _password,
-                            pages[index],
-                            cancellation.Token)
-                        .ConfigureAwait(true);
-
-                    if (cancellation.IsCancellationRequested || !ReferenceEquals(_document, document))
-                    {
-                        return;
-                    }
-
-                    await PublishOcrTextPageAsync(document, page, cancellation.Token).ConfigureAwait(true);
-                    OcrStatusText = _localization.Format("L.OcrProgressFormat", index + 1, pages.Count);
-                }
-
-                if (pages.Count > 0 && ReferenceEquals(_document, document))
-                {
-                    ShowStatus(_localization.T("L.OcrDone"));
-                }
+                ShowStatus(_localization.T(
+                    recognizedPages.Count > 0 ? "L.OcrDocumentDone" : "L.OcrAlreadyHasText"));
             }
         }
         catch (OperationCanceledException)
@@ -4733,7 +4676,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanGoPrevious));
         OnPropertyChanged(nameof(CanGoNext));
         OnPropertyChanged(nameof(CanAddTextHere));
-        RecognizePageTextCommand.NotifyCanExecuteChanged();
         RecognizeDocumentTextCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanRecognizeText));
         OnPropertyChanged(nameof(ShowOcrSuggestion));
@@ -4793,7 +4735,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         UnderlineSelectionCommand.NotifyCanExecuteChanged();
         StrikeOutSelectionCommand.NotifyCanExecuteChanged();
         SquigglySelectionCommand.NotifyCanExecuteChanged();
-        RecognizePageTextCommand.NotifyCanExecuteChanged();
         RecognizeDocumentTextCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanRecognizeText));
     }
@@ -4840,7 +4781,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnIsOcrRunningChanged(bool value)
     {
         OnPropertyChanged(nameof(CanRecognizeText));
-        RecognizePageTextCommand.NotifyCanExecuteChanged();
         RecognizeDocumentTextCommand.NotifyCanExecuteChanged();
     }
 

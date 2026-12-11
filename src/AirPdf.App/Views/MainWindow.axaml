@@ -513,26 +513,11 @@
           </Button>
           <Button x:Name="OcrButton"
                   Classes="icon"
-                  Command="{Binding RecognizePageTextCommand}"
+                  Command="{Binding RecognizeDocumentTextCommand}"
                   IsVisible="{Binding IsDocumentOpen}"
                   AutomationProperties.Name="{DynamicResource L.Ocr}"
-                  ToolTip.Tip="{DynamicResource L.OcrPageItem}">
+                  ToolTip.Tip="{DynamicResource L.Ocr}">
             <Path Classes="icon" Data="{StaticResource IconOcr}" />
-          </Button>
-          <Button x:Name="OcrMenuButton"
-                  Classes="icon"
-                  IsVisible="{Binding IsDocumentOpen}"
-                  AutomationProperties.Name="{DynamicResource L.OcrMenu}"
-                  ToolTip.Tip="{DynamicResource L.OcrMenu}">
-            <Button.Flyout>
-              <MenuFlyout Placement="BottomEdgeAlignedRight">
-                <MenuItem Header="{DynamicResource L.OcrPageItem}"
-                          Command="{Binding RecognizePageTextCommand}" />
-                <MenuItem Header="{DynamicResource L.OcrDocument}"
-                          Command="{Binding RecognizeDocumentTextCommand}" />
-              </MenuFlyout>
-            </Button.Flyout>
-            <Path Classes="icon small" Data="{StaticResource IconCaretDown}" />
           </Button>
           <Button x:Name="PageLayoutButton"
                   Classes="icon"

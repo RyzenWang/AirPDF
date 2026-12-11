@@ -65,7 +65,7 @@ public sealed class OcrAppIntegrationTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task RecognizePageCommand_OnAPageWithText_DoesNotRunOcr()
+    public async Task RecognizeDocumentCommand_OnADocumentWithText_DoesNotRunOcr()
     {
         var services = new AppServices(_settingsDirectory);
         using var documents = new PdfDocumentService();
@@ -81,7 +81,7 @@ public sealed class OcrAppIntegrationTests : IDisposable
         Assert.True(viewModel.IsOcrAvailable);
         Assert.True(viewModel.CanRecognizeText);
 
-        await viewModel.RecognizePageTextCommand.ExecuteAsync(null);
+        await viewModel.RecognizeDocumentTextCommand.ExecuteAsync(null);
 
         Assert.False(viewModel.IsOcrRunning);
         Assert.Equal(services.Localization.T("L.OcrAlreadyHasText"), viewModel.StatusMessage);
@@ -92,7 +92,7 @@ public sealed class OcrAppIntegrationTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void OcrButton_StartsPageRecognitionAndMenuHasBothActions()
+    public void OcrButton_StartsWholeDocumentRecognition()
     {
         var services = new AppServices(_settingsDirectory);
         var window = new MainWindow(services, new StubWindowService(), null, restoreWindowPosition: true);
@@ -100,17 +100,15 @@ public sealed class OcrAppIntegrationTests : IDisposable
 
         var button = window.FindControl<Button>("OcrButton");
         Assert.NotNull(button);
-        Assert.Same(viewModel.RecognizePageTextCommand, button.Command);
+        Assert.Same(viewModel.RecognizeDocumentTextCommand, button.Command);
         Assert.False(button.IsVisible);
 
-        var menuButton = window.FindControl<Button>("OcrMenuButton");
-        Assert.NotNull(menuButton);
-        var flyout = Assert.IsType<MenuFlyout>(menuButton.Flyout);
-        Assert.Equal(2, flyout.Items.OfType<MenuItem>().Count());
+        // The page/document split used to live in a second toolbar button and a flyout.
+        Assert.Null(window.FindControl<Button>("OcrMenuButton"));
     }
 
     [AvaloniaFact]
-    public async Task RecognizeScannedPage_MakesItSearchable()
+    public async Task RecognizeScannedDocument_MakesItSearchable()
     {
         var scannedPath = Path.Combine(_fixtureDirectory, "scanned.pdf");
         CreateImageOnlyPdf(scannedPath);
@@ -130,10 +128,10 @@ public sealed class OcrAppIntegrationTests : IDisposable
         Assert.True(await viewModel.EnsureTextLayerAsync(1));
         Assert.False(viewModel.Pages[0].HasTextLayer);
 
-        await viewModel.RecognizePageTextCommand.ExecuteAsync(null);
+        await viewModel.RecognizeDocumentTextCommand.ExecuteAsync(null);
 
         Assert.False(viewModel.IsOcrRunning);
-        Assert.Equal(services.Localization.T("L.OcrDone"), viewModel.StatusMessage);
+        Assert.Equal(services.Localization.T("L.OcrDocumentDone"), viewModel.StatusMessage);
         Assert.True(viewModel.Pages[0].HasTextLayer);
 
         viewModel.SearchQuery = "PDF";
