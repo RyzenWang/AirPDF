@@ -28,6 +28,12 @@ public sealed class AppSettings
     /// </summary>
     public string OcrQuality { get; set; } = "fast";
 
+    /// <summary>
+    /// Scope used by the toolbar OCR button: <c>document</c> for the whole document (the
+    /// default) or <c>page</c> for the current page only.
+    /// </summary>
+    public string OcrScope { get; set; } = "document";
+
     public bool SidebarVisible { get; set; } = true;
 
     public double WindowWidth { get; set; } = 1240;

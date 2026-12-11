@@ -80,15 +80,16 @@ share the top row. macOS and Linux keep their native window frame and the tab ba
 - **Thumbnail rail and document outline** for fast navigation.
 - **Full-text search** with page-grouped results, in-page match highlights, and progress
   while a long document is scanned.
-- **Text recognition (OCR) for scanned PDFs** — the toolbar OCR button recognizes the whole
-  document by default, and its caret flyout can recognize only the current page. Pages that
-  already have a text layer are skipped. A **high-accuracy mode** downloads the larger
-  PP-OCRv6 small model (about 30 MB, one time only) and is roughly twice as slow but more
-  reliable on hard scans; the standard tiny model is embedded, so normal OCR works
-  completely offline and never downloads anything. While OCR runs, a scan beam crosses the
-  page, the button shows live progress, and each finished page ticks in the thumbnail rail;
-  the lines that become searchable flash once at the end. Inference is pure managed CPU code
-  with no native OCR library.
+- **Text recognition (OCR) for scanned PDFs** — the toolbar OCR button runs the recognition
+  scope chosen in its caret flyout: the whole document by default, or the current page.
+  The same OCR commands are available from the page right-click menu. Pages that already
+  have a text layer are skipped. A **high-accuracy mode** downloads the larger PP-OCRv6
+  small model (about 30 MB, one time only) and is roughly twice as slow but more reliable on
+  hard scans; the standard tiny model is embedded, so normal OCR works completely offline
+  and never downloads anything. While OCR runs, a scan beam crosses the page, the button
+  shows live progress, and each finished page ticks in the thumbnail rail; the lines that
+  become searchable flash once at the end. Inference is pure managed CPU code with no native
+  OCR library.
 - **Text selection and copy** — drag across text and pages, double-click a
   word, `Ctrl+A` selects the document (up to 1,000 pages), and `Ctrl+C` copies the result.
 - **Remembers your place** in every document, including the offset within the

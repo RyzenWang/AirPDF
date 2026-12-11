@@ -597,8 +597,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>True when the high-accuracy PP-OCRv6 small model is selected.</summary>
     public bool IsOcrAccurate => _services.Ocr.Quality == OcrQuality.Accurate;
 
+    /// <summary>The main OCR button recognizes the whole document while this is true.</summary>
+    public bool IsOcrScopeDocument =>
+        !string.Equals(_settings.OcrScope, "page", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>And only the current page while this is true.</summary>
+    public bool IsOcrScopePage => !IsOcrScopeDocument;
+
+    /// <summary>Label and tooltip for the main OCR button, following the selected scope.</summary>
+    public string OcrPrimaryLabel =>
+        _localization.T(IsOcrScopePage ? "L.OcrPrimaryPage" : "L.OcrPrimaryDocument");
+
     /// <summary>Model switches and downloads are refused while recognition is running.</summary>
-    public bool CanToggleOcrAccuracy => !IsOcrRunning && !IsOcrModelDownloading && !IsBusy;
+    public bool CanToggleOcrAccuracy =>
+        !IsOcrRunning && !IsOcrModelDownloading && !IsBusy;
 
     public bool IsWelcomeVisible => !IsDocumentOpen && !IsBusy;
 
@@ -3358,6 +3370,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand(CanExecute = nameof(CanRecognizeText))]
+    private async Task RecognizePrimaryTextAsync()
+    {
+        if (!CanRecognizeText || _document is null)
+        {
+            return;
+        }
+
+        if (IsOcrScopePage)
+        {
+            await RecognizePageTextAsync().ConfigureAwait(true);
+        }
+        else
+        {
+            await RecognizeDocumentTextAsync().ConfigureAwait(true);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRecognizeText))]
     private async Task RecognizePageTextAsync()
     {
         if (!CanRecognizeText || _document is null || PageCount <= 0)
@@ -3392,6 +3422,28 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         await RunOcrAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private void SelectOcrDocumentScope() => SetOcrScope(pageScope: false);
+
+    [RelayCommand]
+    private void SelectOcrPageScope() => SetOcrScope(pageScope: true);
+
+    private void SetOcrScope(bool pageScope)
+    {
+        var value = pageScope ? "page" : "document";
+        if (string.Equals(_settings.OcrScope, value, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _settings.OcrScope = value;
+        _settingsService.Save(_settings);
+        OnPropertyChanged(nameof(IsOcrScopeDocument));
+        OnPropertyChanged(nameof(IsOcrScopePage));
+        OnPropertyChanged(nameof(OcrPrimaryLabel));
+        ShowStatus(_localization.T(pageScope ? "L.OcrScopePageSelected" : "L.OcrScopeDocumentSelected"));
     }
 
     [RelayCommand]
@@ -5017,6 +5069,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanAddTextHere));
         RecognizeDocumentTextCommand.NotifyCanExecuteChanged();
         RecognizePageTextCommand.NotifyCanExecuteChanged();
+        RecognizePrimaryTextCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanRecognizeText));
         OnPropertyChanged(nameof(ShowOcrSuggestion));
     }
@@ -5077,6 +5130,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         SquigglySelectionCommand.NotifyCanExecuteChanged();
         RecognizeDocumentTextCommand.NotifyCanExecuteChanged();
         RecognizePageTextCommand.NotifyCanExecuteChanged();
+        RecognizePrimaryTextCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanRecognizeText));
         OnPropertyChanged(nameof(CanToggleOcrAccuracy));
         ToggleOcrAccuracyCommand.NotifyCanExecuteChanged();
@@ -5127,6 +5181,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanToggleOcrAccuracy));
         RecognizeDocumentTextCommand.NotifyCanExecuteChanged();
         RecognizePageTextCommand.NotifyCanExecuteChanged();
+        RecognizePrimaryTextCommand.NotifyCanExecuteChanged();
         ToggleOcrAccuracyCommand.NotifyCanExecuteChanged();
     }
 
@@ -5166,6 +5221,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(UpdateButtonText));
         OnPropertyChanged(nameof(ThemeTooltip));
         OnPropertyChanged(nameof(ReadingProgressText));
+        OnPropertyChanged(nameof(OcrPrimaryLabel));
 
         if (_document is not null)
         {

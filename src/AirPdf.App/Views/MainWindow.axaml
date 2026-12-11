@@ -514,10 +514,10 @@
           <StackPanel Orientation="Horizontal" Spacing="0">
             <Button x:Name="OcrButton"
                     Classes="icon"
-                    Command="{Binding RecognizeDocumentTextCommand}"
+                    Command="{Binding RecognizePrimaryTextCommand}"
                     IsVisible="{Binding IsDocumentOpen}"
-                    AutomationProperties.Name="{DynamicResource L.Ocr}"
-                    ToolTip.Tip="{DynamicResource L.Ocr}">
+                    AutomationProperties.Name="{Binding OcrPrimaryLabel}"
+                    ToolTip.Tip="{Binding OcrPrimaryLabel}">
               <Panel>
                 <Path Classes="icon"
                       Data="{StaticResource IconOcr}"
@@ -548,14 +548,22 @@
                     Width="8"
                     Height="8" />
               <Button.Flyout>
-                <Flyout Placement="BottomEdgeAlignedRight">
+                <Flyout Placement="BottomEdgeAlignedRight"
+                        Opened="OnOcrFlyoutOpened">
                   <StackPanel Width="300" Margin="2" Spacing="2">
                     <TextBlock Text="{DynamicResource L.OcrScopeLabel}"
                                Classes="eyebrow"
-                               Margin="8,4,8,3" />
+                               Margin="8,4,8,2" />
+                    <TextBlock Text="{DynamicResource L.OcrScopeHint}"
+                               Classes="caption"
+                               FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="8,0,8,4"
+                               TextWrapping="Wrap" />
                     <Button x:Name="OcrWholeDocumentItem"
-                            Classes="ocrMenuRow selected"
-                            Command="{Binding RecognizeDocumentTextCommand}"
+                            Classes="ocrMenuRow"
+                            Classes.selected="{Binding IsOcrScopeDocument}"
+                            Command="{Binding SelectOcrDocumentScopeCommand}"
                             AutomationProperties.Name="{DynamicResource L.OcrDocument}"
                             Click="OnOcrActionClick">
                       <Grid ColumnDefinitions="18,*,Auto" VerticalAlignment="Center">
@@ -566,7 +574,8 @@
                               Stretch="Uniform"
                               Width="11"
                               Height="11"
-                              VerticalAlignment="Center" />
+                              VerticalAlignment="Center"
+                              IsVisible="{Binding IsOcrScopeDocument}" />
                         <TextBlock Grid.Column="1"
                                    Text="{DynamicResource L.OcrDocument}"
                                    VerticalAlignment="Center"
@@ -576,7 +585,8 @@
                                 CornerRadius="4"
                                 Padding="5,1"
                                 Margin="8,0,0,0"
-                                VerticalAlignment="Center">
+                                VerticalAlignment="Center"
+                                IsVisible="{Binding IsOcrScopeDocument}">
                           <TextBlock Text="{DynamicResource L.OcrDefault}"
                                      FontSize="10"
                                      Foreground="{DynamicResource AccentBrush}" />
@@ -585,11 +595,20 @@
                     </Button>
                     <Button x:Name="OcrPageItem"
                             Classes="ocrMenuRow"
-                            Command="{Binding RecognizePageTextCommand}"
+                            Classes.selected="{Binding IsOcrScopePage}"
+                            Command="{Binding SelectOcrPageScopeCommand}"
                             AutomationProperties.Name="{DynamicResource L.OcrPageItem}"
                             Click="OnOcrActionClick">
                       <Grid ColumnDefinitions="18,*" VerticalAlignment="Center">
-                        <Border Width="18" />
+                        <Path Data="{StaticResource IconCheck}"
+                              Stroke="{DynamicResource AccentBrush}"
+                              StrokeThickness="1.8"
+                              StrokeLineCap="Round"
+                              Stretch="Uniform"
+                              Width="11"
+                              Height="11"
+                              VerticalAlignment="Center"
+                              IsVisible="{Binding IsOcrScopePage}" />
                         <TextBlock Grid.Column="1"
                                    Text="{DynamicResource L.OcrPageItem}"
                                    VerticalAlignment="Center"
@@ -1060,6 +1079,14 @@
               <Separator />
               <MenuItem Header="{DynamicResource L.SelectAll}"
                         Command="{Binding SelectAllTextCommand}" />
+              <MenuItem x:Name="OcrContextMenu"
+                        Header="{DynamicResource L.OcrMenuTitle}"
+                        IsEnabled="{Binding CanRecognizeText}">
+                <MenuItem Header="{DynamicResource L.OcrDocument}"
+                          Command="{Binding RecognizeDocumentTextCommand}" />
+                <MenuItem Header="{DynamicResource L.OcrPageItem}"
+                          Command="{Binding RecognizePageTextCommand}" />
+              </MenuItem>
               <MenuItem Header="{DynamicResource L.AddNote}"
                         Click="OnAddNoteClick"
                         IsEnabled="{Binding IsDocumentOpen}" />
@@ -1959,11 +1986,14 @@
                        VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis"
                        MaxWidth="220" />
-            <Button Classes="icon"
+            <Button Classes="icon statusIcon"
                     Command="{Binding CancelOcrCommand}"
                     AutomationProperties.Name="{DynamicResource L.CancelOcr}"
                     ToolTip.Tip="{DynamicResource L.CancelOcr}">
-              <Path Classes="icon small" Data="{StaticResource IconClose}" />
+              <Path Classes="icon small"
+                    Width="12"
+                    Height="12"
+                    Data="{StaticResource IconClose}" />
             </Button>
           </StackPanel>
           <TextBlock Text="{Binding PageStatusText}"

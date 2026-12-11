@@ -370,6 +370,17 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnOcrFlyoutOpened(object? sender, EventArgs e)
+    {
+        // Flyout content is not in the window's visual tree, so its bindings do not inherit
+        // the window DataContext on their own. Give the scope rows and the switch the view
+        // model explicitly before they become interactive.
+        if (sender is Flyout { Content: Control content })
+        {
+            content.DataContext = _viewModel;
+        }
+    }
+
     private void OnOcrActionClick(object? sender, RoutedEventArgs e) =>
         OcrMenuButton.Flyout?.Hide();
 

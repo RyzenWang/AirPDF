@@ -8,14 +8,14 @@ semantic versioning once it reaches 1.0.
 
 ### Added
 
-- Text recognition (OCR) for scanned PDFs. The toolbar OCR button recognizes the whole
-  document by default, and a caret menu next to it can recognize just the current page.
-  Pages that already have a text layer are skipped, and the search panel offers the same
-  whole-document pass when a search finds nothing. The status bar shows progress with cancel.
-  Recognized text then behaves like any other text layer: search, selection, copy and
-  highlights all work. The PP-OCRv6 tiny model is embedded in the app, inference is pure
-  managed CPU code with no native OCR library, and nothing is downloaded; recognition is
-  never started automatically.
+- Text recognition (OCR) for scanned PDFs. The toolbar OCR button runs the scope selected in
+  its caret flyout: the whole document by default or the current page; the same two commands
+  are in a new OCR submenu of the page right-click menu. Pages that already have a text layer
+  are skipped, and the search panel offers the same whole-document pass when a search finds
+  nothing. The status bar shows progress with a compact cancel button. Recognized text then
+  behaves like any other text layer: search, selection, copy and highlights all work. The
+  PP-OCRv6 tiny model is embedded in the app, inference is pure managed CPU code with no
+  native OCR library, and nothing is downloaded; recognition is never started automatically.
 - The OCR pass is now visible while it runs: a soft teal beam sweeps the page, the toolbar
   button carries a progress ring, the thumbnail rail marks the page being recognized and
   ticks each page as it finishes, and the status bar shows determinate progress with cancel.

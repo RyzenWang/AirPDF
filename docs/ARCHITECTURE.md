@@ -266,18 +266,22 @@ of text; CJK text is one word per character, so it is merged into runs the same 
 
 Scanned PDFs have no text layer at all, so search and selection find nothing. The toolbar's
 OCR button (and the "may be scanned" hint in the search panel) runs the embedded PP-OCRv6 tiny
-model over every page that has no text layer; the caret flyout next to the button can run the
-same pass on just the current page, and can switch to the optional high-accuracy small model.
-This is deliberately reader-initiated: recognition costs 0.25-0.55 s per page on the AOT
-baseline and is never started just because a document opened.
+model over the selected scope: the whole document by default, or only the current page when
+chosen in the caret flyout. The same two commands are in a new OCR submenu of the page
+right-click menu. The scope is persisted as `AppSettings.OcrScope`; the flyout rows show the
+selection with a check and the toolbar button's tooltip follows it. The flyout also switches
+to the optional high-accuracy small model. This is deliberately reader-initiated: recognition
+costs 0.25-0.55 s per page on the AOT baseline and is never started just because a document
+opened.
 
 The path is:
 
-1. `MainWindowViewModel.RecognizeDocumentTextAsync` starts a cancellable document pass, and
-   `RecognizePageTextAsync` the single-page variant (it checks the page's text layer first so
-   a page with words is not rendered again). Pages that already have a PDFium text layer are
-   skipped (and counted as skipped in the progress), so OCR-ing a mixed document only renders
-   and recognizes the image-only pages.
+1. `MainWindowViewModel.RecognizePrimaryTextAsync` dispatches to
+   `RecognizeDocumentTextAsync` (whole document) or `RecognizePageTextAsync` (one page) based
+   on the persisted scope. The page variant checks the page's text layer first so a page with
+   words is not rendered again. Pages that already have a PDFium text layer are skipped (and
+   counted as skipped in the progress), so OCR-ing a mixed document only renders and
+   recognizes the image-only pages.
 2. `OcrTextService` asks `PdfDocumentService` for a render at 1654 px (A4 at 200 DPI) in the
    background lane, with `renderAnnotations: false` so the reader's highlights and ink do not
    become OCR input. The annotation flag is part of the render request key, so an OCR render

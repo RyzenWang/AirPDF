@@ -1,4 +1,5 @@
 using AirPdf.App.Services;
+using AirPdf.App.Controls;
 using AirPdf.App.ViewModels;
 using AirPdf.App.Views;
 using AirPdf.Core.Models;
@@ -117,7 +118,7 @@ public sealed class OcrAppIntegrationTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void OcrButton_StartsWholeDocumentRecognition()
+    public void OcrButton_RunsTheSelectedScope()
     {
         var services = new AppServices(_settingsDirectory, new StubOcrModelInstaller { IsInstalled = true });
         var window = new MainWindow(services, new StubWindowService(), null, restoreWindowPosition: true);
@@ -125,11 +126,11 @@ public sealed class OcrAppIntegrationTests : IDisposable
 
         var button = window.FindControl<Button>("OcrButton");
         Assert.NotNull(button);
-        Assert.Same(viewModel.RecognizeDocumentTextCommand, button.Command);
+        Assert.Same(viewModel.RecognizePrimaryTextCommand, button.Command);
         Assert.False(button.IsVisible);
 
         // The caret opens the scope rows and the high-accuracy switch, mirroring the pen's
-        // palette; the whole-document row carries the selected/default styling.
+        // palette. The rows select the scope; the main button runs the selected one.
         var menuButton = window.FindControl<Button>("OcrMenuButton");
         Assert.NotNull(menuButton);
         var flyout = Assert.IsType<Flyout>(menuButton.Flyout);
@@ -140,11 +141,139 @@ public sealed class OcrAppIntegrationTests : IDisposable
         var page = Assert.Single(controls.OfType<Button>(), control => control.Name == "OcrPageItem");
         Assert.NotNull(whole.Content);
         Assert.NotNull(page.Content);
-        Assert.Contains("selected", whole.Classes);
         var accuracySwitch = Assert.Single(
             controls.OfType<ToggleSwitch>(),
             control => control.Name == "OcrAccuracySwitch");
         Assert.True(accuracySwitch.IsEnabled);
+    }
+
+    [AvaloniaFact]
+    public async Task ContextMenu_HasOcrSubmenuWithBothScopes()
+    {
+        var services = new AppServices(_settingsDirectory, new StubOcrModelInstaller { IsInstalled = true });
+        var window = new MainWindow(services, new StubWindowService(), null, restoreWindowPosition: true);
+        var viewModel = Assert.IsType<MainWindowViewModel>(window.DataContext);
+        await viewModel.OpenPathAsync(SamplePath);
+
+        var pageList = window.FindControl<PdfPageList>("PagesList");
+        Assert.NotNull(pageList);
+        var contextMenu = pageList.ContextMenu;
+        Assert.NotNull(contextMenu);
+        var ocrMenu = contextMenu.Items
+            .OfType<MenuItem>()
+            .SingleOrDefault(item => item.Name == "OcrContextMenu");
+        Assert.NotNull(ocrMenu);
+        Assert.Equal(2, ocrMenu.Items.OfType<MenuItem>().Count());
+
+        window.Close();
+        viewModel.Dispose();
+        services.Dispose();
+    }
+
+    [AvaloniaFact]
+    public async Task OcrFlyout_ResolvesScopeCommandsAndSelection()
+    {
+        var services = new AppServices(_settingsDirectory, new StubOcrModelInstaller { IsInstalled = true });
+        var window = new MainWindow(services, new StubWindowService(), null, restoreWindowPosition: true);
+        var viewModel = Assert.IsType<MainWindowViewModel>(window.DataContext);
+        await viewModel.OpenPathAsync(SamplePath);
+        window.Show();
+
+        var menuButton = window.FindControl<Button>("OcrMenuButton");
+        Assert.NotNull(menuButton);
+        var flyout = Assert.IsType<Flyout>(menuButton.Flyout);
+        flyout.ShowAt(menuButton);
+
+        var panel = Assert.IsType<StackPanel>(flyout.Content);
+        var controls = AllControls(panel).ToList();
+        var whole = Assert.Single(controls.OfType<Button>(), control => control.Name == "OcrWholeDocumentItem");
+        var page = Assert.Single(controls.OfType<Button>(), control => control.Name == "OcrPageItem");
+
+        // Flyout content is outside the window visual tree; Opened assigns its DataContext
+        // so these commands must resolve (otherwise the page row silently does nothing).
+        Assert.NotNull(whole.Command);
+        Assert.NotNull(page.Command);
+        Assert.Contains("selected", whole.Classes);
+
+        page.Command.Execute(null);
+
+        Assert.True(viewModel.IsOcrScopePage);
+        Assert.Equal("page", services.Settings.OcrScope);
+        Assert.Contains("selected", page.Classes);
+        Assert.DoesNotContain("selected", whole.Classes);
+
+        flyout.Hide();
+        window.Close();
+        viewModel.Dispose();
+        services.Dispose();
+    }
+
+    [AvaloniaFact]
+    public async Task OcrScope_IsLoadedFromSettings()
+    {
+        new SettingsService(_settingsDirectory).Save(new AppSettings { OcrScope = "page" });
+
+        var services = new AppServices(_settingsDirectory, new StubOcrModelInstaller { IsInstalled = true });
+        using var documents = new PdfDocumentService();
+        var viewModel = new MainWindowViewModel(
+            services,
+            documents,
+            new PdfSearchService(documents),
+            new PdfTextService(documents),
+            new StubDialogService(),
+            new StubWindowService());
+
+        Assert.True(viewModel.IsOcrScopePage);
+        Assert.False(viewModel.IsOcrScopeDocument);
+        Assert.Equal(services.Localization.T("L.OcrPrimaryPage"), viewModel.OcrPrimaryLabel);
+
+        viewModel.Dispose();
+        services.Dispose();
+    }
+
+    [AvaloniaFact]
+    public async Task OcrScopeSelection_ControlsPrimaryButton()
+    {
+        var scannedPath = Path.Combine(_fixtureDirectory, "scanned-scope.pdf");
+        CreateImageOnlyPdf(scannedPath, pageCount: 2);
+
+        var services = new AppServices(_settingsDirectory);
+        using var documents = new PdfDocumentService();
+        var viewModel = new MainWindowViewModel(
+            services,
+            documents,
+            new PdfSearchService(documents),
+            new PdfTextService(documents),
+            new StubDialogService(),
+            new StubWindowService());
+        await viewModel.OpenPathAsync(scannedPath);
+
+        Assert.True(viewModel.IsOcrScopeDocument);
+        Assert.False(viewModel.IsOcrScopePage);
+
+        viewModel.SelectOcrPageScopeCommand.Execute(null);
+
+        Assert.True(viewModel.IsOcrScopePage);
+        Assert.Equal("page", services.Settings.OcrScope);
+        Assert.Equal("page", new SettingsService(_settingsDirectory).Load().OcrScope);
+        Assert.Equal(services.Localization.T("L.OcrScopePageSelected"), viewModel.StatusMessage);
+
+        await viewModel.RecognizePrimaryTextCommand.ExecuteAsync(null);
+
+        Assert.Equal(services.Localization.T("L.OcrDone"), viewModel.StatusMessage);
+        Assert.True(viewModel.Pages[0].HasTextLayer);
+        Assert.False(viewModel.Pages[1].HasTextLayer);
+
+        viewModel.SelectOcrDocumentScopeCommand.Execute(null);
+        Assert.True(viewModel.IsOcrScopeDocument);
+
+        await viewModel.RecognizePrimaryTextCommand.ExecuteAsync(null);
+
+        Assert.Equal(services.Localization.T("L.OcrDocumentDone"), viewModel.StatusMessage);
+        Assert.True(viewModel.Pages[1].HasTextLayer);
+
+        viewModel.Dispose();
+        services.Dispose();
     }
 
     [AvaloniaFact]
