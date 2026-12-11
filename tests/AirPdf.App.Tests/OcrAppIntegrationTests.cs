@@ -92,20 +92,21 @@ public sealed class OcrAppIntegrationTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void OcrButton_HasBothRecognizeActions()
+    public void OcrButton_StartsPageRecognitionAndMenuHasBothActions()
     {
         var services = new AppServices(_settingsDirectory);
         var window = new MainWindow(services, new StubWindowService(), null, restoreWindowPosition: true);
-
-        var button = window.FindControl<Button>("OcrButton");
         var viewModel = Assert.IsType<MainWindowViewModel>(window.DataContext);
 
+        var button = window.FindControl<Button>("OcrButton");
         Assert.NotNull(button);
+        Assert.Same(viewModel.RecognizePageTextCommand, button.Command);
         Assert.False(button.IsVisible);
 
-        var flyout = Assert.IsType<MenuFlyout>(button.Flyout);
-        var items = flyout.Items.OfType<MenuItem>().ToList();
-        Assert.Equal(2, items.Count);
+        var menuButton = window.FindControl<Button>("OcrMenuButton");
+        Assert.NotNull(menuButton);
+        var flyout = Assert.IsType<MenuFlyout>(menuButton.Flyout);
+        Assert.Equal(2, flyout.Items.OfType<MenuItem>().Count());
     }
 
     [AvaloniaFact]

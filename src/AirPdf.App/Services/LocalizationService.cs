@@ -213,7 +213,7 @@ public sealed class LocalizationService : IDisposable
             ["L.SearchFailed"] = ("Search failed", "搜索失败"),
             ["L.SearchError"] = ("AirPDF could not search this document.", "AirPDF 无法搜索此文档。"),
             ["L.Ocr"] = ("Recognize text (OCR)", "识别文字（OCR）"),
-            ["L.OcrTooltip"] = ("Recognize text (OCR)", "识别文字（OCR）"),
+            ["L.OcrMenu"] = ("More OCR options", "更多识别选项"),
             ["L.OcrPageItem"] = ("Recognize this page", "识别本页文字"),
             ["L.OcrDocument"] = ("Recognize text in the whole document", "识别整篇文档的文字"),
             ["L.OcrProgressFormat"] = ("Recognizing text… {0} / {1} pages", "正在识别文字… {0} / {1} 页"),
