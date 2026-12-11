@@ -56,6 +56,14 @@ READING
 • English and 简体中文, switchable without restarting
 • Password-protected PDFs
 
+SCANNED PDFS
+
+• Recognize text in a scanned PDF on demand: the whole document, or just the current page
+• Recognition is fully offline: the model is embedded and runs on the device, so nothing
+  is downloaded or uploaded
+• Recognized text can then be searched, selected, copied and highlighted like any other text
+• Hard scans can switch to a high-accuracy mode with a one-time 30 MB model download
+
 WHAT IT DOES NOT DO
 
 • No account, no telemetry, no network access while you read
@@ -65,8 +73,10 @@ TECHNICAL
 
 Rendering is PDFium; text and search use the same engine, so highlights land on the
 right words. Annotations are written through the same engine, which keeps the file
-readable in any other PDF app. The app is open source under the MIT license, and the
-source is on GitHub. It targets Windows 10 version 2004 and later on x64.
+readable in any other PDF app. Text recognition runs on the device with an embedded
+PP-OCRv6 model; it needs no native OCR library and sends nothing over the network.
+The app is open source under the MIT license, and the source is on GitHub. It targets
+Windows 10 version 2004 and later on x64.
 ```
 
 ## Description (简体中文)
@@ -102,6 +112,13 @@ AirPDF 是一个小巧、快速的 Windows PDF 阅读器。
 • 中文与 English，免重启切换
 • 支持加密 PDF
 
+扫描件
+
+• 按需识别扫描件里的文字：可以整篇识别，也可以只识别当前页
+• 识别全程离线：模型内嵌在应用里、在本机运行，不下载也不上传
+• 识别完成后，扫描页里的文字可以搜索、选中、复制、加高亮，和普通文字完全一样
+• 难认的扫描件可以开启高精度模式，首次需一次性下载约 30 MB 的模型
+
 它不做的事
 
 • 不需要账号，不收集使用数据，阅读时不联网
@@ -110,7 +127,8 @@ AirPDF 是一个小巧、快速的 Windows PDF 阅读器。
 技术说明
 
 渲染与批注写入都使用 PDFium，文本与搜索同一引擎，所以高亮位置准确，写出的文件在其他
-PDF 应用里也能正常打开。应用以 MIT 许可证开源，源代码托管在 GitHub。支持 Windows 10
+PDF 应用里也能正常打开。扫描件文字识别在本机完成，模型内嵌在应用里，不依赖原生 OCR
+库，也不会联网发送任何内容。应用以 MIT 许可证开源，源代码托管在 GitHub。支持 Windows 10
 2004 及以上版本的 x64 设备。
 ```
 
@@ -118,37 +136,44 @@ PDF 应用里也能正常打开。应用以 MIT 许可证开源，源代码托�
 
 Limit is about 1500 characters. Both languages below fit.
 
+Submission package: `AirPDF-1.0.10.0-x64.msixupload` (app 0.9.5).
+
 English:
 
 ```
-AirPDF 0.9 is a quieter reading surface.
+AirPDF 0.9.5 reads scanned documents too.
 
-• F11 is now a real reading mode: the tab strip, toolbar, status bar and thumbnail rail
-  all step aside, the page refits itself to the wider canvas, and leaving fullscreen
-  restores the zoom and zoom mode you had before.
-• Move the pointer to the top edge of the screen and the titlebar and toolbar reappear —
-  just long enough to drag the window or exit fullscreen. Move back into the page and they
-  hide themselves again.
-• A new button on the toolbar puts two pages side by side. Single and spread views share
-  one scrolling canvas, so switching between them keeps your place in the document.
-• The app icon no longer looks smaller than its neighbours in the Start menu, and a .pdf
-  file on the desktop now shows the AirPDF icon at full size and centred, instead of small
-  and pushed into a corner.
+• Text recognition for scanned PDFs: the toolbar OCR button recognizes the whole document
+  by default, and its caret menu can recognize just the current page. The same two commands
+  are in the page right-click menu.
+• Everything stays offline. The PP-OCRv6 tiny model ships inside the app — no download, no
+  upload, no native OCR library. Pages that already have a text layer are skipped.
+• The pass is visible while it runs: a soft teal beam sweeps the page, the button shows
+  progress, the thumbnail rail ticks each finished page, and the lines that just became
+  searchable flash once.
+• Recognized text behaves like any other text layer: search it, select it, copy it, and
+  highlight it. Ctrl+A selects the whole document's text as before.
+• Optional high-accuracy mode downloads the larger PP-OCRv6 small model (about 30 MB, once)
+  for hard scans. Standard OCR never downloads anything.
+• OCR selection now reaches the first and last glyph of each line, so whole-line selections
+  no longer look clipped at both ends.
 ```
 
 简体中文：
 
 ```
-AirPDF 0.9 让页面本身成为主体。
+AirPDF 0.9.5 也能读扫描件了。
 
-• F11 变成真正的阅读模式：标签栏、工具栏、状态栏和缩略图栏一起收起，页面自动适配变宽
-  的画布；退出全屏时恢复进入前的缩放比例和缩放方式。
-• 鼠标移到屏幕顶边，标题栏和工具栏会临时出现，正好够拖动窗口或退出全屏；移回页面后又
-  自动隐藏。
-• 工具栏新增视图按钮，把相邻两页并排显示。单页与双页共用同一个滚动画布，切换时不会丢失
-  当前阅读位置。
-• 应用图标在开始菜单里不再比别的应用小一圈；把 .pdf 设为默认打开后，桌面上的 PDF 图标
-  也会以完整尺寸居中显示，不再又小又偏。
+• 新增扫描件文字识别（OCR）：工具栏的 OCR 按钮默认识别整篇文档，点旁边的箭头可以只识别
+  当前页；页面右键菜单里也有同样的两个命令。
+• 全程离线：PP-OCRv6 tiny 模型直接内嵌在应用里，不下载、不上传，也不依赖原生 OCR 库；
+  已经有文字层的页面会自动跳过。
+• 识别过程看得见：一道柔和的青色光束扫过页面，按钮显示进度，缩略图逐页打勾，刚变为可
+  搜索的文字会闪一次高亮。
+• 识别出的文字和普通文字一样：可以搜索、选中、复制、加高亮；Ctrl+A 仍然全选整篇文档。
+• 可选高精度模式：遇到难认的扫描件时可以一次性下载更大的 PP-OCRv6 small 模型（约
+  30 MB）；标准模式始终不联网下载任何内容。
+• OCR 文字层现在延伸到每行首尾字形，整行选中不再看起来被裁掉两端。
 ```
 
 ## Screenshots
@@ -219,6 +244,15 @@ Annotating:
 
 Annotations are standard PDF highlight, ink and text annotations, so the saved file
 opens in any other PDF reader.
+
+Text recognition (OCR):
+- Open an image-only (scanned) PDF, then press the OCR button in the toolbar. The whole
+  document is recognized by default; the caret beside the button switches to the current page.
+- If the PDF opens with no selectable text, that is expected until OCR has run.
+- While it runs a teal beam crosses the page and the thumbnails tick. When it finishes,
+  select text on the page or press Ctrl+A, then Ctrl+C to copy.
+- Recognition is offline. The optional high-accuracy mode under the OCR caret downloads a
+  model once (about 30 MB); nothing else in the app downloads anything.
 
 Notifications, location, camera, and microphone are not used. The app reads files
 the user picks and stores preferences in %APPDATA%\AirPdf. The packaged build makes
