@@ -511,21 +511,52 @@
                   ToolTip.Tip="{DynamicResource L.FindInDocument}">
             <Path Classes="icon" Data="{StaticResource IconSearch}" />
           </Button>
-          <Button x:Name="OcrButton"
-                  Classes="icon"
-                  Command="{Binding RecognizeDocumentTextCommand}"
-                  IsVisible="{Binding IsDocumentOpen}"
-                  AutomationProperties.Name="{DynamicResource L.Ocr}"
-                  ToolTip.Tip="{DynamicResource L.Ocr}">
-            <controls:OcrProgressIcon Width="22"
-                                      Height="22"
-                                      Progress="{Binding OcrProgress}"
-                                      IsRunning="{Binding IsOcrRunning}"
-                                      IsComplete="{Binding OcrCompletionVisible}"
-                                      IconBrush="{DynamicResource TextPrimaryBrush}"
-                                      RingBrush="{DynamicResource AccentBrush}"
-                                      CheckBrush="{DynamicResource TealBrush}" />
-          </Button>
+          <StackPanel Orientation="Horizontal" Spacing="0">
+            <Button x:Name="OcrButton"
+                    Classes="icon"
+                    Command="{Binding RecognizeDocumentTextCommand}"
+                    IsVisible="{Binding IsDocumentOpen}"
+                    AutomationProperties.Name="{DynamicResource L.Ocr}"
+                    ToolTip.Tip="{DynamicResource L.Ocr}">
+              <Panel>
+                <Path Classes="icon"
+                      Data="{StaticResource IconOcr}"
+                      IsVisible="{Binding ShowOcrGlyph}" />
+                <controls:OcrProgressRing Width="22"
+                                          Height="22"
+                                          Progress="{Binding OcrProgress}"
+                                          IsRunning="{Binding IsOcrRunning}"
+                                          IsComplete="{Binding OcrCompletionVisible}"
+                                          RingBrush="{DynamicResource AccentBrush}"
+                                          CheckBrush="{DynamicResource TealBrush}" />
+              </Panel>
+            </Button>
+            <Button x:Name="OcrMenuButton"
+                    Classes="toolCaret"
+                    Width="14"
+                    Height="30"
+                    MinHeight="30"
+                    Padding="0"
+                    IsVisible="{Binding IsDocumentOpen}"
+                    AutomationProperties.Name="{DynamicResource L.OcrMenu}"
+                    ToolTip.Tip="{DynamicResource L.OcrMenu}">
+              <Path Data="{StaticResource IconCaretDown}"
+                    Stroke="{DynamicResource TextSecondaryBrush}"
+                    StrokeThickness="1.8"
+                    StrokeLineCap="Round"
+                    Stretch="Uniform"
+                    Width="8"
+                    Height="8" />
+              <Button.Flyout>
+                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                  <MenuItem Header="{DynamicResource L.OcrDocument}"
+                            Command="{Binding RecognizeDocumentTextCommand}" />
+                  <MenuItem Header="{DynamicResource L.OcrPageItem}"
+                            Command="{Binding RecognizePageTextCommand}" />
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
+          </StackPanel>
           <Button x:Name="PageLayoutButton"
                   Classes="icon"
                   Classes.active="{Binding IsTwoPageMode}"

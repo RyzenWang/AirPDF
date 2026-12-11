@@ -92,6 +92,30 @@ public sealed class OcrAppIntegrationTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task RecognizePageCommand_OnAPageWithText_DoesNotRunOcr()
+    {
+        var services = new AppServices(_settingsDirectory);
+        using var documents = new PdfDocumentService();
+        var viewModel = new MainWindowViewModel(
+            services,
+            documents,
+            new PdfSearchService(documents),
+            new PdfTextService(documents),
+            new StubDialogService(),
+            new StubWindowService());
+        await viewModel.OpenPathAsync(SamplePath);
+
+        await viewModel.RecognizePageTextCommand.ExecuteAsync(null);
+
+        Assert.False(viewModel.IsOcrRunning);
+        Assert.Equal(services.Localization.T("L.OcrPageAlreadyHasText"), viewModel.StatusMessage);
+        Assert.False(viewModel.HasOcrStatus);
+
+        viewModel.Dispose();
+        services.Dispose();
+    }
+
+    [AvaloniaFact]
     public void OcrButton_StartsWholeDocumentRecognition()
     {
         var services = new AppServices(_settingsDirectory);
@@ -103,8 +127,48 @@ public sealed class OcrAppIntegrationTests : IDisposable
         Assert.Same(viewModel.RecognizeDocumentTextCommand, button.Command);
         Assert.False(button.IsVisible);
 
-        // The page/document split used to live in a second toolbar button and a flyout.
-        Assert.Null(window.FindControl<Button>("OcrMenuButton"));
+        // The caret next to the OCR button mirrors the pen's caret menu.
+        var menuButton = window.FindControl<Button>("OcrMenuButton");
+        Assert.NotNull(menuButton);
+        var flyout = Assert.IsType<MenuFlyout>(menuButton.Flyout);
+        Assert.Equal(2, flyout.Items.OfType<MenuItem>().Count());
+    }
+
+    [AvaloniaFact]
+    public async Task RecognizePageCommand_OnlyRecognizesTheCurrentPage()
+    {
+        var scannedPath = Path.Combine(_fixtureDirectory, "scanned-two-pages.pdf");
+        CreateImageOnlyPdf(scannedPath, pageCount: 2);
+
+        var services = new AppServices(_settingsDirectory);
+        using var documents = new PdfDocumentService();
+        var viewModel = new MainWindowViewModel(
+            services,
+            documents,
+            new PdfSearchService(documents),
+            new PdfTextService(documents),
+            new StubDialogService(),
+            new StubWindowService());
+        await viewModel.OpenPathAsync(scannedPath);
+
+        await viewModel.RecognizePageTextCommand.ExecuteAsync(null);
+
+        Assert.False(viewModel.IsOcrRunning);
+        Assert.Equal(services.Localization.T("L.OcrDone"), viewModel.StatusMessage);
+        Assert.True(viewModel.Pages[0].HasTextLayer);
+        Assert.False(viewModel.Pages[1].HasTextLayer);
+        Assert.True(viewModel.Thumbnails[0].IsOcrDone);
+        Assert.False(viewModel.Thumbnails[1].IsOcrDone);
+
+        await viewModel.RecognizeDocumentTextCommand.ExecuteAsync(null);
+
+        Assert.False(viewModel.IsOcrRunning);
+        Assert.Equal(services.Localization.T("L.OcrDocumentDone"), viewModel.StatusMessage);
+        Assert.True(viewModel.Pages[1].HasTextLayer);
+        Assert.True(viewModel.Thumbnails[1].IsOcrDone);
+
+        viewModel.Dispose();
+        services.Dispose();
     }
 
     [AvaloniaFact]
@@ -147,24 +211,28 @@ public sealed class OcrAppIntegrationTests : IDisposable
         services.Dispose();
     }
 
-    /// <summary>Builds a one-page PDF whose content is a rendered page image, like a scan.</summary>
-    private static void CreateImageOnlyPdf(string path)
+    /// <summary>Builds a PDF whose pages are rendered images, like a scan.</summary>
+    private static void CreateImageOnlyPdf(string path, int pageCount = 1)
     {
         var source = Path.Combine(AppContext.BaseDirectory, "Assets", "sample.pdf");
         using var documents = new PdfDocumentService();
         documents.OpenAsync(source).GetAwaiter().GetResult();
-        using var page = documents.RenderPageAsync(source, 1, 1654).GetAwaiter().GetResult();
 
         using var stream = File.Create(path);
         using var pdf = SKDocument.CreatePdf(stream);
-        var canvas = pdf.BeginPage(595, 842);
-        canvas.DrawBitmap(
-            page,
-            new SKRect(0, 0, page.Width, page.Height),
-            new SKRect(0, 0, 595, 842),
-            new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None),
-            null);
-        pdf.EndPage();
+        for (var pageNumber = 1; pageNumber <= pageCount; pageNumber++)
+        {
+            using var page = documents.RenderPageAsync(source, pageNumber, 1654).GetAwaiter().GetResult();
+            var canvas = pdf.BeginPage(595, 842);
+            canvas.DrawBitmap(
+                page,
+                new SKRect(0, 0, page.Width, page.Height),
+                new SKRect(0, 0, 595, 842),
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None),
+                null);
+            pdf.EndPage();
+        }
+
         pdf.Close();
     }
 

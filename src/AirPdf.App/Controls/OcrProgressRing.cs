@@ -5,42 +5,38 @@ using Avalonia.Media;
 namespace AirPdf.App.Controls;
 
 /// <summary>
-/// The OCR toolbar glyph with its progress ring and completion check. It draws the same
-/// scan-frame icon as <c>IconOcr</c>, wraps it in an arc while the document pass runs, and
-/// replaces it with a check for a moment when the pass finishes.
+/// The OCR toolbar decoration: a progress arc around the existing OCR glyph while a pass
+/// runs, replaced by a completion check for a moment when it finishes. The glyph itself is
+/// the normal <c>IconOcr</c> path, so the button keeps the reader's familiar icon.
 /// </summary>
-public sealed class OcrProgressIcon : Control
+public sealed class OcrProgressRing : Control
 {
     public static readonly StyledProperty<double> ProgressProperty =
-        AvaloniaProperty.Register<OcrProgressIcon, double>(nameof(Progress));
+        AvaloniaProperty.Register<OcrProgressRing, double>(nameof(Progress));
 
     public static readonly StyledProperty<bool> IsRunningProperty =
-        AvaloniaProperty.Register<OcrProgressIcon, bool>(nameof(IsRunning));
+        AvaloniaProperty.Register<OcrProgressRing, bool>(nameof(IsRunning));
 
     public static readonly StyledProperty<bool> IsCompleteProperty =
-        AvaloniaProperty.Register<OcrProgressIcon, bool>(nameof(IsComplete));
-
-    public static readonly StyledProperty<IBrush?> IconBrushProperty =
-        AvaloniaProperty.Register<OcrProgressIcon, IBrush?>(nameof(IconBrush));
+        AvaloniaProperty.Register<OcrProgressRing, bool>(nameof(IsComplete));
 
     public static readonly StyledProperty<IBrush?> RingBrushProperty =
-        AvaloniaProperty.Register<OcrProgressIcon, IBrush?>(nameof(RingBrush));
+        AvaloniaProperty.Register<OcrProgressRing, IBrush?>(nameof(RingBrush));
 
     public static readonly StyledProperty<IBrush?> CheckBrushProperty =
-        AvaloniaProperty.Register<OcrProgressIcon, IBrush?>(nameof(CheckBrush));
+        AvaloniaProperty.Register<OcrProgressRing, IBrush?>(nameof(CheckBrush));
 
-    static OcrProgressIcon()
+    static OcrProgressRing()
     {
-        AffectsRender<OcrProgressIcon>(
+        AffectsRender<OcrProgressRing>(
             ProgressProperty,
             IsRunningProperty,
             IsCompleteProperty,
-            IconBrushProperty,
             RingBrushProperty,
             CheckBrushProperty);
     }
 
-    public OcrProgressIcon()
+    public OcrProgressRing()
     {
         IsHitTestVisible = false;
     }
@@ -61,12 +57,6 @@ public sealed class OcrProgressIcon : Control
     {
         get => GetValue(IsCompleteProperty);
         set => SetValue(IsCompleteProperty, value);
-    }
-
-    public IBrush? IconBrush
-    {
-        get => GetValue(IconBrushProperty);
-        set => SetValue(IconBrushProperty, value);
     }
 
     public IBrush? RingBrush
@@ -109,8 +99,6 @@ public sealed class OcrProgressIcon : Control
             return;
         }
 
-        DrawScanFrame(context, center, scale, IconBrush ?? Brushes.Black);
-
         if (!IsRunning)
         {
             return;
@@ -148,30 +136,5 @@ public sealed class OcrProgressIcon : Control
         }
 
         context.DrawGeometry(null, pen, geometry);
-    }
-
-    private static void DrawScanFrame(DrawingContext context, Point center, double scale, IBrush brush)
-    {
-        var pen = new Pen(brush, 1.7 * scale,
-            lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
-        var reach = 9.2 * scale;
-        var arm = 4.6 * scale;
-        foreach (var (sx, sy) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
-        {
-            var x = center.X + (sx * reach);
-            var y = center.Y + (sy * reach);
-            context.DrawLine(pen, new Point(x, y), new Point(x + (sx * arm), y));
-            context.DrawLine(pen, new Point(x, y), new Point(x, y + (sy * arm)));
-        }
-
-        var linePen = new Pen(brush, 1.35 * scale, lineCap: PenLineCap.Round);
-        var lines = new[] { (-3.0, 8.8), (0.6, 10.4), (4.2, 7.0) };
-        foreach (var (offset, length) in lines)
-        {
-            context.DrawLine(
-                linePen,
-                new Point(center.X - (length * scale / 2), center.Y + (offset * scale)),
-                new Point(center.X + (length * scale / 2), center.Y + (offset * scale)));
-        }
     }
 }

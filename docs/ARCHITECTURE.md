@@ -265,15 +265,17 @@ of text; CJK text is one word per character, so it is merged into runs the same 
 
 Scanned PDFs have no text layer at all, so search and selection find nothing. The toolbar's
 OCR button (and the "may be scanned" hint in the search panel) runs the embedded PP-OCRv6 tiny
-model over every page that has no text layer. This is deliberately reader-initiated:
-recognition costs 0.25-0.55 s per page on the AOT baseline and is never started just because a
-document opened.
+model over every page that has no text layer; the caret menu next to the button can run the
+same pass on just the current page. This is deliberately reader-initiated: recognition costs
+0.25-0.55 s per page on the AOT baseline and is never started just because a document opened.
 
 The path is:
 
-1. `MainWindowViewModel.RecognizeDocumentTextAsync` starts a cancellable pass. Pages that
-   already have a PDFium text layer are skipped (and counted as skipped in the progress),
-   so OCR-ing a mixed document only renders and recognizes the image-only pages.
+1. `MainWindowViewModel.RecognizeDocumentTextAsync` starts a cancellable document pass, and
+   `RecognizePageTextAsync` the single-page variant (it checks the page's text layer first so
+   a page with words is not rendered again). Pages that already have a PDFium text layer are
+   skipped (and counted as skipped in the progress), so OCR-ing a mixed document only renders
+   and recognizes the image-only pages.
 2. `OcrTextService` asks `PdfDocumentService` for a render at 1654 px (A4 at 200 DPI) in the
    background lane, with `renderAnnotations: false` so the reader's highlights and ink do not
    become OCR input. The annotation flag is part of the render request key, so an OCR render
@@ -297,7 +299,7 @@ The scan animation is deliberately App-only and never touches the page bitmap or
 thread. `MainWindowViewModel` exposes `OcrProgress`, `IsOcrRunning` and a completion state;
 each `PageViewModel` gets `IsOcrRunning` plus an `OcrFlashToken`, and each
 `ThumbnailViewModel` gets "current" and "done" flags. Two small controls render it:
-`OcrProgressIcon` replaces the toolbar glyph with a progress arc/check, and
+`OcrProgressRing` draws the progress arc/check around the existing OCR glyph, and
 `OcrScanOverlay` draws the beam and the one-shot highlight with a 16 ms dispatcher timer.
 Both are skipped when `MotionSettings` reads Windows' "show animations" preference as off,
 and the overlay refuses to replay a flash for a page scrolled into view long after the pass.

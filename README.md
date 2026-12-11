@@ -81,7 +81,7 @@ share the top row. macOS and Linux keep their native window frame and the tab ba
 - **Full-text search** with page-grouped results, in-page match highlights, and progress
   while a long document is scanned.
 - **Text recognition (OCR) for scanned PDFs** — the toolbar OCR button recognizes the whole
-  document on demand, then search, select, copy and highlight like any text PDF. Pages that
+  document by default, and its caret menu can recognize only the current page. Pages that
   already have a text layer are skipped. While it runs, a scan beam crosses the page, the
   button shows live progress, and each finished page ticks in the thumbnail rail; the lines
   that become searchable flash once at the end. The PP-OCRv6 tiny model is embedded in the

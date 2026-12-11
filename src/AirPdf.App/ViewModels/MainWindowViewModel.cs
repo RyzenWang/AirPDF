@@ -572,6 +572,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public bool HasOcrStatus => !string.IsNullOrWhiteSpace(OcrStatusText);
 
+    /// <summary>The familiar OCR glyph hides only while the completion check replaces it.</summary>
+    public bool ShowOcrGlyph => !OcrCompletionVisible;
+
     /// <summary>Whether the current page or document can be OCRed right now.</summary>
     public bool CanRecognizeText =>
         IsDocumentOpen && !IsOcrRunning && !IsBusy && _services.Ocr.IsAvailable;
@@ -3334,6 +3337,32 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand(CanExecute = nameof(CanRecognizeText))]
+    private async Task RecognizePageTextAsync()
+    {
+        if (!CanRecognizeText || _document is null || PageCount <= 0)
+        {
+            return;
+        }
+
+        var pageNumber = Math.Clamp(CurrentPage, 1, PageCount);
+        var page = Pages.FirstOrDefault(candidate => candidate.Number == pageNumber);
+        if (page is null)
+        {
+            return;
+        }
+
+        // The text layer is lazy; a page with words does not need to be rendered again.
+        await EnsureTextLayerAsync(pageNumber).ConfigureAwait(true);
+        if (page.HasTextLayer)
+        {
+            ShowStatus(_localization.T("L.OcrPageAlreadyHasText"));
+            return;
+        }
+
+        await RunOcrAsync(pageNumber).ConfigureAwait(true);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRecognizeText))]
     private async Task RecognizeDocumentTextAsync()
     {
         if (!CanRecognizeText || _document is null || PageCount <= 0)
@@ -3348,17 +3377,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void CancelOcr() => CancelSafely(_ocrCancellation);
 
     /// <summary>
-    /// Runs OCR over every page that has no text layer yet, publishing each finished page
-    /// as soon as it is ready. The pass is cancellable and resets its UI state in all exits.
+    /// Runs OCR over the whole document, or one page when <paramref name="singlePage"/> is
+    /// set, publishing each finished page as it is ready. The pass is cancellable and resets
+    /// its UI state in all exits.
     /// </summary>
-    private async Task RunOcrAsync()
+    private async Task RunOcrAsync(int? singlePage = null)
     {
         if (_document is null || _disposed || PageCount <= 0)
         {
             return;
         }
 
+        if (singlePage is { } requestedPage &&
+            (requestedPage < 1 || requestedPage > PageCount))
+        {
+            return;
+        }
+
         var document = _document;
+        var isSinglePage = singlePage is not null;
+        var totalPages = isSinglePage ? 1 : PageCount;
         CancelSafely(_ocrCancellation);
         var cancellation = new CancellationTokenSource();
         _ocrCancellation = cancellation;
@@ -3368,37 +3406,81 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _ocrCurrentThumbnailPage = 0;
         OcrProgress = 0;
         IsOcrRunning = true;
-        OcrStatusText = _localization.Format("L.OcrProgressFormat", 0, PageCount);
-        foreach (var page in Pages)
+        OcrStatusText = isSinglePage
+            ? _localization.T("L.OcrPageProgress")
+            : _localization.Format("L.OcrProgressFormat", 0, PageCount);
+
+        if (singlePage is { } pageNumber)
         {
-            page.IsOcrRunning = true;
+            var page = Pages.FirstOrDefault(candidate => candidate.Number == pageNumber);
+            if (page is not null)
+            {
+                page.IsOcrRunning = true;
+            }
+
+            SetOcrCurrentThumbnail(pageNumber);
+        }
+        else
+        {
+            foreach (var page in Pages)
+            {
+                page.IsOcrRunning = true;
+            }
         }
 
-        var progress = new Progress<OcrProgress>(value =>
+        Progress<OcrProgress>? progress = null;
+        if (!isSinglePage)
         {
-            if (ReferenceEquals(_ocrCancellation, cancellation) && !cancellation.IsCancellationRequested)
+            progress = new Progress<OcrProgress>(value =>
             {
-                var processed = value.PagesRecognized + value.PagesSkipped;
-                OcrProgress = Math.Clamp(processed / (double)Math.Max(1, value.PageCount), 0, 1);
-                SetOcrCurrentThumbnail(value.PageNumber);
-                OcrStatusText = _localization.Format(
-                    "L.OcrProgressFormat",
-                    processed,
-                    value.PageCount);
-            }
-        });
+                if (ReferenceEquals(_ocrCancellation, cancellation) && !cancellation.IsCancellationRequested)
+                {
+                    var processed = value.PagesRecognized + value.PagesSkipped;
+                    OcrProgress = Math.Clamp(processed / (double)Math.Max(1, value.PageCount), 0, 1);
+                    SetOcrCurrentThumbnail(value.PageNumber);
+                    OcrStatusText = _localization.Format(
+                        "L.OcrProgressFormat",
+                        processed,
+                        value.PageCount);
+                }
+            });
+        }
 
         var succeeded = false;
         try
         {
-            var recognizedPages = await _services.Ocr.RecognizeDocumentAsync(
-                    _documentService,
-                    FilePath,
-                    _password,
-                    progress,
-                    (page, token) => PublishOcrTextPageAsync(document, page, token),
-                    cancellation.Token)
-                .ConfigureAwait(true);
+            List<PdfTextPage> recognizedPages;
+            if (singlePage is { } pageToRecognize)
+            {
+                var recognized = await _services.Ocr.RecognizePageAsync(
+                        _documentService,
+                        FilePath,
+                        _password,
+                        pageToRecognize,
+                        cancellation.Token)
+                    .ConfigureAwait(true);
+
+                if (cancellation.IsCancellationRequested || !ReferenceEquals(_document, document))
+                {
+                    throw new OperationCanceledException(cancellation.Token);
+                }
+
+                await PublishOcrTextPageAsync(document, recognized, cancellation.Token).ConfigureAwait(true);
+                recognizedPages = [recognized];
+                OcrProgress = 1;
+            }
+            else
+            {
+                recognizedPages = (await _services.Ocr.RecognizeDocumentAsync(
+                        _documentService,
+                        FilePath,
+                        _password,
+                        progress,
+                        (page, token) => PublishOcrTextPageAsync(document, page, token),
+                        cancellation.Token)
+                    .ConfigureAwait(true))
+                    .ToList();
+            }
 
             if (!cancellation.IsCancellationRequested && ReferenceEquals(_document, document))
             {
@@ -3406,7 +3488,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 OcrProgress = 1;
                 ClearOcrCurrentThumbnail();
 
-                if (recognizedPages.Count > 0)
+                var foundText = recognizedPages.Any(page => page.Words.Count > 0);
+                if (foundText)
                 {
                     // Variant E: flash the lines that just became searchable.
                     var token = ++_ocrFlashSequence;
@@ -3423,8 +3506,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     ShowOcrCompletion();
                 }
 
-                ShowStatus(_localization.T(
-                    recognizedPages.Count > 0 ? "L.OcrDocumentDone" : "L.OcrAlreadyHasText"));
+                ShowStatus(_localization.T(recognizedPages.Count == 0
+                    ? "L.OcrAlreadyHasText"
+                    : !foundText
+                        ? "L.OcrNoTextFound"
+                        : isSinglePage ? "L.OcrDone" : "L.OcrDocumentDone"));
             }
         }
         catch (OperationCanceledException)
@@ -4806,6 +4892,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanGoNext));
         OnPropertyChanged(nameof(CanAddTextHere));
         RecognizeDocumentTextCommand.NotifyCanExecuteChanged();
+        RecognizePageTextCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanRecognizeText));
         OnPropertyChanged(nameof(ShowOcrSuggestion));
     }
@@ -4865,6 +4952,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         StrikeOutSelectionCommand.NotifyCanExecuteChanged();
         SquigglySelectionCommand.NotifyCanExecuteChanged();
         RecognizeDocumentTextCommand.NotifyCanExecuteChanged();
+        RecognizePageTextCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanRecognizeText));
     }
 
@@ -4911,7 +4999,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(CanRecognizeText));
         RecognizeDocumentTextCommand.NotifyCanExecuteChanged();
+        RecognizePageTextCommand.NotifyCanExecuteChanged();
     }
+
+    partial void OnOcrCompletionVisibleChanged(bool value) =>
+        OnPropertyChanged(nameof(ShowOcrGlyph));
 
     partial void OnOcrStatusTextChanged(string value) => OnPropertyChanged(nameof(HasOcrStatus));
 
