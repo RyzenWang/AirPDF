@@ -41,4 +41,5 @@
   <StreamGeometry x:Key="IconSpark">M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z</StreamGeometry>
   <StreamGeometry x:Key="IconRefresh">M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6</StreamGeometry>
   <StreamGeometry x:Key="IconPlane">M22 2L2 10.5l7.3 2.2L12 21l4-6.1L22 2Z</StreamGeometry>
+  <StreamGeometry x:Key="IconOcr">M4 8V5a2 2 0 0 1 2-2h3M20 8V5a2 2 0 0 0-2-2h-3M4 16v3a2 2 0 0 0 2 2h3M20 16v3a2 2 0 0 1-2 2h-3M7 9h10M7 12h10M7 15h6</StreamGeometry>
 </ResourceDictionary>

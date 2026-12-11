@@ -19,6 +19,7 @@ public sealed class TextLayerLoader : IDisposable
     private readonly object _gate = new();
     private readonly HashSet<int> _loaded = [];
     private readonly HashSet<int> _queued = [];
+    private readonly HashSet<int> _published = [];
     private readonly List<int> _pending = [];
     private readonly Dictionary<int, TaskCompletionSource<bool>> _waiters = [];
     private bool _running;
@@ -55,6 +56,10 @@ public sealed class TextLayerLoader : IDisposable
         lock (_gate)
         {
             _loaded.Remove(pageNumber);
+            // The page is no longer cached here, so the next request must be free to
+            // deliver the OCR override again instead of being mistaken for an in-flight
+            // PDFium batch that raced the publication.
+            _published.Remove(pageNumber);
         }
     }
 
@@ -171,6 +176,43 @@ public sealed class TextLayerLoader : IDisposable
         return results.All(result => result);
     }
 
+    /// <summary>
+    /// Marks an externally produced (OCR) text layer as loaded and delivers it through the
+    /// normal page callback. The page must already be returned by
+    /// <c>PdfDocumentService.GetTextPageAsync</c>; this only keeps the loader's cache and the
+    /// view model in step with it.
+    /// </summary>
+    public async Task PublishAsync(PdfTextPage page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+
+        TaskCompletionSource<bool>? waiter;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _published.Add(page.PageNumber);
+            _loaded.Add(page.PageNumber);
+            _queued.Remove(page.PageNumber);
+            _pending.RemoveAll(number => number == page.PageNumber);
+            _waiters.Remove(page.PageNumber, out waiter);
+        }
+
+        waiter?.TrySetResult(true);
+
+        try
+        {
+            await _onPageLoaded(page).ConfigureAwait(true);
+        }
+        catch
+        {
+            // A page callback must not break the OCR pass; the next request re-delivers.
+        }
+    }
+
     public void Dispose()
     {
         TaskCompletionSource<bool>[] waiters;
@@ -249,11 +291,25 @@ public sealed class TextLayerLoader : IDisposable
                 {
                     returned.Add(page.PageNumber);
                     TaskCompletionSource<bool>? waiter = null;
+                    var published = false;
                     lock (_gate)
                     {
-                        _loaded.Add(page.PageNumber);
                         _queued.Remove(page.PageNumber);
                         _waiters.Remove(page.PageNumber, out waiter);
+
+                        // A page that was published as OCR while this PDFium batch was in
+                        // flight must not be overwritten by the empty native text layer.
+                        published = _published.Contains(page.PageNumber);
+                        if (!published)
+                        {
+                            _loaded.Add(page.PageNumber);
+                        }
+                    }
+
+                    if (published)
+                    {
+                        waiter?.TrySetResult(true);
+                        continue;
                     }
 
                     try

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using AirPdf.Core.Models;
 using AirPdf.Core.Pdfium;
 using SkiaSharp;
@@ -26,6 +27,14 @@ public sealed class PdfDocumentService : IDisposable
     private string? _sessionPassword;
     private string? _sessionRecoveryPath;
     private bool _disposed;
+
+    /// <summary>
+    /// Text layers produced by OCR, keyed by page. They live beside the PDFium session
+    /// instead of inside it: PDFium cannot be given a synthetic text layer, but every text
+    /// consumer already reads through <see cref="GetTextPageAsync"/>, so an override there
+    /// is enough. The entries are cleared with the session.
+    /// </summary>
+    private readonly ConcurrentDictionary<int, PdfTextPage> _ocrTextPages = new();
 
     /// <summary>
     /// When an in-place save cannot replace the original file, the complete saved copy is
@@ -92,7 +101,8 @@ public sealed class PdfDocumentService : IDisposable
         int targetWidth,
         string? password = null,
         CancellationToken cancellationToken = default,
-        PdfRenderPriority priority = PdfRenderPriority.Page)
+        PdfRenderPriority priority = PdfRenderPriority.Page,
+        bool renderAnnotations = true)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pageNumber, 1);
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -103,17 +113,28 @@ public sealed class PdfDocumentService : IDisposable
         // Rendering is CPU bound and must not run on the caller's thread. The priority lane
         // orders renders before they take the native gate, so a visible page is not stuck
         // behind thumbnails queued earlier.
+        //
+        // The annotation flag is part of the request key: an OCR render of the current page
+        // must not supersede (or be superseded by) the visible page render.
         var key = new RenderRequestKey(
             this,
             fullPath,
             pageNumber,
-            Thumbnail: priority == PdfRenderPriority.Thumbnail);
+            Thumbnail: priority == PdfRenderPriority.Thumbnail,
+            RenderAnnotations: renderAnnotations);
 
         return RenderQueue.Enqueue(
             priority,
             key,
             cancellationToken,
-            token => RenderPageCoreAsync(fullPath, pageNumber, width, password, priority, token));
+            token => RenderPageCoreAsync(
+                fullPath,
+                pageNumber,
+                width,
+                password,
+                priority,
+                renderAnnotations,
+                token));
     }
 
     private async Task<SKBitmap> RenderPageCoreAsync(
@@ -122,6 +143,7 @@ public sealed class PdfDocumentService : IDisposable
         int width,
         string? password,
         PdfRenderPriority priority,
+        bool renderAnnotations,
         CancellationToken cancellationToken)
     {
         // A page the reader can see must get the native gate before queued text/link work.
@@ -138,13 +160,13 @@ public sealed class PdfDocumentService : IDisposable
             var session = _session;
             if (session is not null && string.Equals(_sessionPath, fullPath, PathComparison))
             {
-                return session.RenderPage(pageNumber, width);
+                return session.RenderPage(pageNumber, width, renderAnnotations);
             }
 
             // No resident handle for this file — for example a render that raced a
             // document switch. Render from a short-lived handle instead of failing.
             using var fallback = PdfiumDocument.Open(fullPath, password);
-            return fallback.RenderPage(pageNumber, width);
+            return fallback.RenderPage(pageNumber, width, renderAnnotations);
         }
         finally
         {
@@ -1197,6 +1219,14 @@ public sealed class PdfDocumentService : IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(pageNumber, 1);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
+        // OCR text layers are managed, not part of the PDFium session. A native query
+        // prefilter cannot see them, so the override wins even when requiredQuery is set;
+        // PdfSearchService performs the same case-insensitive match over these words.
+        if (_ocrTextPages.TryGetValue(pageNumber, out var ocrPage))
+        {
+            return Task.FromResult(ocrPage);
+        }
+
         return Task.Run(
             async () =>
             {
@@ -1221,6 +1251,22 @@ public sealed class PdfDocumentService : IDisposable
             },
             cancellationToken);
     }
+
+    /// <summary>Installs an OCR text layer for a page, replacing any earlier one.</summary>
+    public void SetOcrTextPage(PdfTextPage page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        ArgumentOutOfRangeException.ThrowIfLessThan(page.PageNumber, 1);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        _ocrTextPages[page.PageNumber] = page;
+    }
+
+    /// <summary>True when OCR has produced a text layer for the page.</summary>
+    public bool HasOcrTextPage(int pageNumber) => _ocrTextPages.ContainsKey(pageNumber);
+
+    /// <summary>Drops every OCR text layer; called when the resident document changes.</summary>
+    public void ClearOcrTextPages() => _ocrTextPages.Clear();
 
     /// <summary>Releases the resident PDFium handle for the open document.</summary>
     public void CloseDocument()
@@ -1260,6 +1306,7 @@ public sealed class PdfDocumentService : IDisposable
 
     private void ReleaseSession()
     {
+        _ocrTextPages.Clear();
         var session = _session;
         var recovery = _sessionRecoveryPath;
         _session = null;
@@ -1352,6 +1399,7 @@ public sealed class PdfDocumentService : IDisposable
             _sessionPassword = password;
             _sessionRecoveryPath = null;
             RecoveryPath = null;
+            _ocrTextPages.Clear();
             previous?.Dispose();
             TryDeleteFile(previousRecovery);
         }

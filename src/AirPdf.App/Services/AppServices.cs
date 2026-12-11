@@ -1,4 +1,5 @@
 using AirPdf.Core.Services;
+using AirPdf.Core.Services.Ocr;
 
 namespace AirPdf.App.Services;
 
@@ -16,6 +17,7 @@ public sealed class AppServices : IDisposable
         Localization.Apply(Settings.Language);
         Theme = new ThemeService(SettingsService, Settings);
         Updates = new UpdateService();
+        Ocr = new OcrTextService();
     }
 
     public SettingsService SettingsService { get; }
@@ -27,6 +29,13 @@ public sealed class AppServices : IDisposable
     public ThemeService Theme { get; }
 
     public UpdateService Updates { get; }
+
+    /// <summary>
+    /// One OCR service for the whole process: the PP-OCRv6 models are expensive to load
+    /// and benefit from being reused by every tab and window. The engine itself serialises
+    /// inference.
+    /// </summary>
+    public OcrTextService Ocr { get; }
 
     /// <summary>
     /// Raised after a window adds, removes, or clears recent files, so the other windows can
@@ -44,6 +53,7 @@ public sealed class AppServices : IDisposable
 
     public void Dispose()
     {
+        Ocr.Dispose();
         Theme.Dispose();
         Localization.Dispose();
     }

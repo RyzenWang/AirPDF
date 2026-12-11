@@ -149,7 +149,11 @@ public sealed partial class PdfiumDocument : IDisposable
     /// Renders one page at <paramref name="pixelWidth"/>, keeping the aspect ratio. The
     /// caller owns the returned bitmap.
     /// </summary>
-    public SKBitmap RenderPage(int pageNumber, int pixelWidth)
+    /// <param name="renderAnnotations">
+    /// Whether PDF annotations are painted into the bitmap. OCR wants a clean page, so it
+    /// asks for <c>false</c>; the reader's display render keeps the markup visible.
+    /// </param>
+    public SKBitmap RenderPage(int pageNumber, int pixelWidth, bool renderAnnotations = true)
     {
         ThrowIfDisposed();
 
@@ -186,7 +190,8 @@ public sealed partial class PdfiumDocument : IDisposable
 
             // Opaque white background, matching what a printed page looks like.
             PdfiumNative.BitmapFillRect(nativeBitmap, 0, 0, width, height, 0xFFFFFFFF);
-            PdfiumNative.RenderPageBitmap(nativeBitmap, page, 0, 0, width, height, 0, PdfiumNative.RenderFlags);
+            var renderFlags = renderAnnotations ? PdfiumNative.RenderFlags : 0;
+            PdfiumNative.RenderPageBitmap(nativeBitmap, page, 0, 0, width, height, 0, renderFlags);
         }
         catch
         {

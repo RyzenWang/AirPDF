@@ -511,6 +511,21 @@
                   ToolTip.Tip="{DynamicResource L.FindInDocument}">
             <Path Classes="icon" Data="{StaticResource IconSearch}" />
           </Button>
+          <Button x:Name="OcrButton"
+                  Classes="icon"
+                  IsVisible="{Binding IsDocumentOpen}"
+                  AutomationProperties.Name="{DynamicResource L.Ocr}"
+                  ToolTip.Tip="{DynamicResource L.OcrTooltip}">
+            <Button.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuItem Header="{DynamicResource L.OcrPageItem}"
+                          Command="{Binding RecognizePageTextCommand}" />
+                <MenuItem Header="{DynamicResource L.OcrDocument}"
+                          Command="{Binding RecognizeDocumentTextCommand}" />
+              </MenuFlyout>
+            </Button.Flyout>
+            <Path Classes="icon" Data="{StaticResource IconOcr}" />
+          </Button>
           <Button x:Name="PageLayoutButton"
                   Classes="icon"
                   Classes.active="{Binding IsTwoPageMode}"
@@ -1702,6 +1717,20 @@
                          TextWrapping="Wrap"
                          TextAlignment="Center"
                          MaxWidth="220" />
+              <StackPanel IsVisible="{Binding ShowOcrSuggestion}"
+                          Spacing="6"
+                          Margin="0,6,0,0">
+                <TextBlock Text="{DynamicResource L.OcrSuggestionBody}"
+                           Classes="caption"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"
+                           MaxWidth="220" />
+                <Button Content="{DynamicResource L.OcrDocument}"
+                        Command="{Binding RecognizeDocumentTextCommand}"
+                        Classes="soft"
+                        HorizontalAlignment="Center"
+                        AutomationProperties.Name="{DynamicResource L.OcrDocument}" />
+              </StackPanel>
             </StackPanel>
           </Grid>
 
@@ -1804,6 +1833,27 @@
                          VerticalAlignment="Center" />
             </StackPanel>
           </Border>
+          <StackPanel Orientation="Horizontal"
+                      Spacing="6"
+                      VerticalAlignment="Center"
+                      IsVisible="{Binding IsOcrRunning}">
+            <ProgressBar Width="56"
+                         Height="4"
+                         IsIndeterminate="True"
+                         VerticalAlignment="Center" />
+            <TextBlock Text="{Binding OcrStatusText}"
+                       Classes="caption"
+                       FontSize="11"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"
+                       MaxWidth="220" />
+            <Button Classes="icon"
+                    Command="{Binding CancelOcrCommand}"
+                    AutomationProperties.Name="{DynamicResource L.CancelOcr}"
+                    ToolTip.Tip="{DynamicResource L.CancelOcr}">
+              <Path Classes="icon small" Data="{StaticResource IconClose}" />
+            </Button>
+          </StackPanel>
           <TextBlock Text="{Binding PageStatusText}"
                      Classes="caption"
                      FontSize="11"

@@ -3,6 +3,7 @@ using AirPdf.App.Rendering;
 using AirPdf.App.Services;
 using AirPdf.Core.Models;
 using AirPdf.Core.Services;
+using AirPdf.Core.Services.Ocr;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml.Styling;
@@ -151,6 +152,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private NavigationPoint? _pendingOpenPosition;
     private CancellationTokenSource? _loadCancellation;
     private CancellationTokenSource? _searchCancellation;
+    private CancellationTokenSource? _ocrCancellation;
     private CancellationTokenSource? _detailsCancellation;
     private Task? _detailsTask;
     private bool _detailsLoaded;
@@ -389,6 +391,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _hasSearched;
 
+    /// <summary>True while an OCR pass is rendering and recognising pages.</summary>
+    [ObservableProperty]
+    private bool _isOcrRunning;
+
+    /// <summary>Progress line shown in the status bar while OCR runs; empty when idle.</summary>
+    [ObservableProperty]
+    private string _ocrStatusText = string.Empty;
+
     [ObservableProperty]
     private string _searchQuery = string.Empty;
 
@@ -525,6 +535,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 OnPropertyChanged(nameof(HasNoSearchResults));
                 OnPropertyChanged(nameof(ShowSearchNavigation));
+                OnPropertyChanged(nameof(ShowOcrSuggestion));
             }
         }
     }
@@ -537,6 +548,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// itself.
     /// </summary>
     public bool ShowSearchNavigation => HasSearched && !IsSearching && HasSearchResults;
+
+    /// <summary>
+    /// The search panel offers OCR when a search found nothing: the most common reason is
+    /// a scanned document with no text layer at all.
+    /// </summary>
+    public bool ShowOcrSuggestion => HasNoSearchResults && IsDocumentOpen && _services.Ocr.IsAvailable;
+
+    /// <summary>False once the engine has failed to load, so the UI can say so.</summary>
+    public bool IsOcrAvailable => _services.Ocr.IsAvailable;
+
+    public bool HasOcrStatus => !string.IsNullOrWhiteSpace(OcrStatusText);
+
+    /// <summary>Whether the current page or document can be OCRed right now.</summary>
+    public bool CanRecognizeText =>
+        IsDocumentOpen && !IsOcrRunning && !IsBusy && _services.Ocr.IsAvailable;
 
     public bool IsWelcomeVisible => !IsDocumentOpen && !IsBusy;
 
@@ -713,6 +739,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         SaveReadingPositionNow();
         CancelSafely(_loadCancellation);
         CancelSafely(_searchCancellation);
+        CancelSafely(_ocrCancellation);
         CloseDocumentCore();
         _documentService.CloseDocument();
     }
@@ -731,6 +758,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         SaveReadingPositionNow();
         CancelSafely(_loadCancellation);
         CancelSafely(_searchCancellation);
+        CancelSafely(_ocrCancellation);
 
         try
         {
@@ -3293,6 +3321,172 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    [RelayCommand(CanExecute = nameof(CanRecognizeText))]
+    private async Task RecognizePageTextAsync()
+    {
+        if (!CanRecognizeText || _document is null)
+        {
+            return;
+        }
+
+        var page = Pages.FirstOrDefault(candidate => candidate.Number == CurrentPage);
+        if (page is null)
+        {
+            return;
+        }
+
+        // The text layer is lazy, so a page that shows no words may simply not have been
+        // parsed yet. Load it once; if it does have words, OCRing it would waste a render.
+        await EnsureTextLayerAsync(page.Number).ConfigureAwait(true);
+        if (page.HasTextLayer)
+        {
+            ShowStatus(_localization.T("L.OcrAlreadyHasText"));
+            return;
+        }
+
+        await RunOcrAsync([page.Number], documentWide: false).ConfigureAwait(true);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRecognizeText))]
+    private async Task RecognizeDocumentTextAsync()
+    {
+        if (!CanRecognizeText || _document is null || PageCount <= 0)
+        {
+            return;
+        }
+
+        await RunOcrAsync(null, documentWide: true).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private void CancelOcr() => CancelSafely(_ocrCancellation);
+
+    /// <summary>
+    /// Runs OCR for one page or the whole document, publishing each finished page as soon
+    /// as it is ready. The pass is cancellable and resets its UI state in all exits.
+    /// </summary>
+    private async Task RunOcrAsync(IReadOnlyList<int>? pageNumbers, bool documentWide)
+    {
+        if (_document is null || _disposed)
+        {
+            return;
+        }
+
+        var document = _document;
+        CancelSafely(_ocrCancellation);
+        var cancellation = new CancellationTokenSource();
+        _ocrCancellation = cancellation;
+
+        var totalPages = documentWide ? PageCount : pageNumbers?.Count ?? 0;
+        IsOcrRunning = true;
+        OcrStatusText = _localization.Format("L.OcrProgressFormat", 0, totalPages);
+
+        var progress = new Progress<OcrProgress>(value =>
+        {
+            if (ReferenceEquals(_ocrCancellation, cancellation) && !cancellation.IsCancellationRequested)
+            {
+                OcrStatusText = _localization.Format(
+                    "L.OcrProgressFormat",
+                    value.PagesRecognized + value.PagesSkipped,
+                    value.PageCount);
+            }
+        });
+
+        try
+        {
+            if (documentWide)
+            {
+                var recognizedPages = await _services.Ocr.RecognizeDocumentAsync(
+                        _documentService,
+                        FilePath,
+                        _password,
+                        progress,
+                        (page, token) => PublishOcrTextPageAsync(document, page, token),
+                        cancellation.Token)
+                    .ConfigureAwait(true);
+
+                if (!cancellation.IsCancellationRequested && ReferenceEquals(_document, document))
+                {
+                    ShowStatus(_localization.T(
+                        recognizedPages.Count > 0 ? "L.OcrDocumentDone" : "L.OcrAlreadyHasText"));
+                }
+            }
+            else
+            {
+                var pages = pageNumbers ?? [];
+                for (var index = 0; index < pages.Count; index++)
+                {
+                    var page = await _services.Ocr.RecognizePageAsync(
+                            _documentService,
+                            FilePath,
+                            _password,
+                            pages[index],
+                            cancellation.Token)
+                        .ConfigureAwait(true);
+
+                    if (cancellation.IsCancellationRequested || !ReferenceEquals(_document, document))
+                    {
+                        return;
+                    }
+
+                    await PublishOcrTextPageAsync(document, page, cancellation.Token).ConfigureAwait(true);
+                    OcrStatusText = _localization.Format("L.OcrProgressFormat", index + 1, pages.Count);
+                }
+
+                if (pages.Count > 0 && ReferenceEquals(_document, document))
+                {
+                    ShowStatus(_localization.T("L.OcrDone"));
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            ShowStatus(_localization.T("L.OcrCancelled"));
+        }
+        catch (Exception unexpected)
+        {
+            CrashLog.Write("Ocr", unexpected);
+            SetError("L.OcrError");
+        }
+        finally
+        {
+            if (ReferenceEquals(_ocrCancellation, cancellation))
+            {
+                _ocrCancellation = null;
+                IsOcrRunning = false;
+                OcrStatusText = string.Empty;
+            }
+
+            cancellation.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Installs a completed OCR page as the page's text layer and delivers it through the
+    /// loader, so the view model, selection and search all see the same words.
+    /// </summary>
+    private async Task PublishOcrTextPageAsync(
+        PdfDocumentInfo document,
+        PdfTextPage page,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // A pass that outlived its document must not install page N into whatever was
+        // opened next in the same tab.
+        if (!ReferenceEquals(_document, document))
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+
+        _documentService.SetOcrTextPage(page);
+
+        if (_textLoader is { } loader)
+        {
+            await loader.PublishAsync(page).ConfigureAwait(true);
+        }
+    }
+
     [RelayCommand]
     private void NextSearchResult()
     {
@@ -4034,6 +4228,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void CloseDocumentCore(bool clearDocument = true)
     {
+        CancelSafely(_ocrCancellation);
+        _ocrCancellation = null;
+        IsOcrRunning = false;
+        OcrStatusText = string.Empty;
+
         CancelSafely(_detailsCancellation);
         _detailsCancellation = null;
         _detailsTask = null;
@@ -4534,6 +4733,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanGoPrevious));
         OnPropertyChanged(nameof(CanGoNext));
         OnPropertyChanged(nameof(CanAddTextHere));
+        RecognizePageTextCommand.NotifyCanExecuteChanged();
+        RecognizeDocumentTextCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanRecognizeText));
+        OnPropertyChanged(nameof(ShowOcrSuggestion));
     }
 
     partial void OnIsSidebarVisibleChanged(bool value) => OnPropertyChanged(nameof(IsSidebarShown));
@@ -4590,6 +4793,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         UnderlineSelectionCommand.NotifyCanExecuteChanged();
         StrikeOutSelectionCommand.NotifyCanExecuteChanged();
         SquigglySelectionCommand.NotifyCanExecuteChanged();
+        RecognizePageTextCommand.NotifyCanExecuteChanged();
+        RecognizeDocumentTextCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanRecognizeText));
     }
 
     /// <summary>
@@ -4619,6 +4825,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(HasNoSearchResults));
         OnPropertyChanged(nameof(ShowSearchNavigation));
+        OnPropertyChanged(nameof(ShowOcrSuggestion));
     }
 
     partial void OnSearchQueryChanged(string value) => OnPropertyChanged(nameof(HasSearchQuery));
@@ -4627,7 +4834,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(HasNoSearchResults));
         OnPropertyChanged(nameof(ShowSearchNavigation));
+        OnPropertyChanged(nameof(ShowOcrSuggestion));
     }
+
+    partial void OnIsOcrRunningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanRecognizeText));
+        RecognizePageTextCommand.NotifyCanExecuteChanged();
+        RecognizeDocumentTextCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnOcrStatusTextChanged(string value) => OnPropertyChanged(nameof(HasOcrStatus));
 
     partial void OnHasUpdateChanged(bool value)
     {
@@ -4845,6 +5062,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         CancelSafely(_loadCancellation);
         CancelSafely(_searchCancellation);
+        CancelSafely(_ocrCancellation);
         CancelSafely(_detailsCancellation);
         _detailsCancellation = null;
         _reading.Dispose();

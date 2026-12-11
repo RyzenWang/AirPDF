@@ -43,6 +43,21 @@ front end.
   unrotated space, so only the boxes are mapped through `PageGeometry`; the token order is
   already the reading order.
 
+`OcrTextService` (`AirPdf.Core/Services/Ocr`)
+
+- Renders a page without annotations at 200 DPI, runs PP-OCRv6 through
+  `Sdcb.SimdPaddleOCR` (pure managed CPU inference, embedded tiny model), and converts the
+  line/character boxes into the same `PdfTextPage` shape the PDFium text layer uses.
+- Text pages keep the PDFium layer; OCR only runs for pages that have none. A document-wide
+  pass skips pages that already have text and reports progress per page.
+- `PdfDocumentService` keeps the resulting pages in a per-session override and returns them
+  from `GetTextPageAsync`, including when a native `requiredQuery` prefilter is supplied:
+  PDFium cannot store synthetic text, so the managed override has to win and search matches
+  the managed words itself.
+- `OcrTextPageBuilder` normalizes OCR pixel boxes by the raster size, splits Latin at spaces
+  and CJK into one word per character, and keeps character boxes so selection stays
+  character-precise - the same contract as `PdfTextPageBuilder`.
+
 `SettingsService`
 
 - Stores a small JSON document under the platform's per-user application data
@@ -72,7 +87,11 @@ front end.
 - `ThumbnailViewModel` uses the same renderer at a fixed preview width.
 - `TextLayerLoader` extracts PDFium word geometry lazily for the pages that are
   visible or needed by a selection. Requests are batched and cancelled when the
-  document closes.
+  document closes. `PublishAsync` is the one seam that lets an externally produced (OCR)
+  text layer enter the same cache and page-view-model path; a PDFium batch that was already
+  in flight when the OCR page landed is discarded instead of overwriting it.
+- `AppServices` owns one `OcrTextService` for the process, because loading the model is the
+  expensive part and every window can share it. The engine serialises inference.
 - `PdfPageList` is a `ListBox` with a custom template that exposes the internal
   `ScrollViewer`. The list virtualizes page containers; scrolling drives the
   current-page calculation.
@@ -242,6 +261,37 @@ word would leave the spaces uncovered, so a saved highlight or underline broke i
 word. Words still decide where a copied line breaks and whether a space belongs between two pieces
 of text; CJK text is one word per character, so it is merged into runs the same way.
 
+## OCR
+
+Scanned PDFs have no text layer at all, so search and selection find nothing. The toolbar's
+OCR button (and the "may be scanned" hint in the search panel) run the embedded PP-OCRv6 tiny
+model over the rendered page. This is deliberately reader-initiated: recognition costs
+0.25-0.55 s per page on the AOT baseline and is never started just because a document opened.
+
+The path is:
+
+1. `MainWindowViewModel.RecognizePageTextAsync` / `RecognizeDocumentTextAsync` first make sure
+   the page really has no PDFium text layer (`EnsureTextLayerAsync`); a page with words is
+   skipped with a status message.
+2. `OcrTextService` asks `PdfDocumentService` for a render at 1654 px (A4 at 200 DPI) in the
+   background lane, with `renderAnnotations: false` so the reader's highlights and ink do not
+   become OCR input. The annotation flag is part of the render request key, so an OCR render
+   cannot supersede the visible page render.
+3. `Sdcb.SimdPaddleOCR` (PP-OCRv6 tiny, CPU backend) returns lines with quads, scores and CTC
+   character boxes. The model is an assembly resource: no download, no temporary files, no
+   native OCR library, and the same managed files on every RID.
+4. `OcrTextPageBuilder` normalizes the boxes to 0..1 top-left display space (rotation is
+   already applied by the renderer), splits Latin words at spaces and CJK into one word per
+   character, and keeps per-character boxes.
+5. The page is stored with `PdfDocumentService.SetOcrTextPage` and delivered through
+   `TextLayerLoader.PublishAsync`. From there the existing search, selection, copy and
+   highlight code paths see an ordinary text layer; the only special case is the
+   `requiredQuery` fast path, which cannot ask PDFium to find text it never had.
+
+Recognition is cancellable between pages, and the per-tab `_ocrCancellation` is cancelled on
+close. English and Chinese share the tiny model; the reader UI reports progress in the status
+bar.
+
 ## Annotations and saving
 
 Annotations are added to the resident PDFium document in memory and leave it by one of two
@@ -371,6 +421,8 @@ is missing.
 - No cloud sync or telemetry.
 - No web view. The UI and renderer are native to the process.
 - No plugin system yet. Keep changes small and composable.
+- OCR never runs automatically and never uploads anything: the model ships in the app, and a
+  scanned page stays an image until the reader asks for recognition.
 
 ## Tests
 

@@ -80,6 +80,10 @@ share the top row. macOS and Linux keep their native window frame and the tab ba
 - **Thumbnail rail and document outline** for fast navigation.
 - **Full-text search** with page-grouped results, in-page match highlights, and progress
   while a long document is scanned.
+- **Text recognition (OCR) for scanned PDFs** — recognize a page or the whole document on
+  demand, then search, select, copy and highlight like any other page. The PP-OCRv6 tiny
+  model is embedded in the app, inference is pure managed CPU code with no native OCR
+  library, and nothing is downloaded at run time.
 - **Text selection and copy** — drag across text and pages, double-click a
   word, `Ctrl+A` selects the document (up to 1,000 pages), and `Ctrl+C` copies the result.
 - **Remembers your place** in every document, including the offset within the
@@ -152,6 +156,7 @@ share the top row. macOS and Linux keep their native window frame and the tab ba
 | Rendering | PDFium | The same open-source engine used by browsers; one document handle stays open while reading. |
 | Raster transport | SkiaSharp | Fast, predictable pixel handling. |
 | Text layer | PDFium (`FPDFText_*`) | Characters arrive in reading order from the engine that renders the page, so search, selection, and rotated pages agree with what is drawn. PDFium also supplies metadata and the outline, loaded only when the reader opens those panels. |
+| OCR | `Sdcb.SimdPaddleOCR` (PP-OCRv6 tiny) | Pure managed PP-OCRv6 inference; the model is embedded in the app, so scanned pages become searchable offline without a native OCR library. |
 | MVVM | CommunityToolkit.Mvvm | Small, source-generated, no framework lock-in. |
 | Compilation | NativeAOT (Windows, Linux, macOS) | No JIT at startup: measured 0.7 s to first window against 5.0 s on Windows. |
 
@@ -374,6 +379,9 @@ docs/                   Screenshots and architecture notes
 - Release binaries are signed only when the maintainer signing secrets are
   configured. Unsigned Windows/macOS builds may show platform warnings.
 - Mobile and browser targets are out of scope for the desktop reader.
+- OCR covers Chinese, English and common Latin text through the embedded PP-OCRv6 tiny
+  model. It is tuned for legibility rather than archival accuracy, and recognition is never
+  started automatically; a scanned page stays a plain image until the reader asks for OCR.
 
 ## Roadmap
 
@@ -391,9 +399,9 @@ docs/                   Screenshots and architecture notes
 - [ ] Configure production Windows signing and Apple notarization credentials
 - [x] NativeAOT (Windows, Linux, and macOS)
 - [x] UI/end-to-end coverage for zoom, search, language switching, and updates
-- [ ] OCR for scanned PDFs, so pages that are only page images can be selected and
-  searched. Today such a document has no text layer at all, and selection and search
-  silently find nothing.
+- [x] OCR for scanned PDFs: image-only pages can be recognized on demand, after which text
+  can be selected, searched and copied. The embedded PP-OCRv6 tiny model keeps the feature
+  offline and free of native dependencies.
 
 Contributions and issue reports are welcome. If you want to pick up a roadmap
 item, open an issue first so we can keep the design coherent.

@@ -7,7 +7,8 @@ internal readonly record struct RenderRequestKey(
     object Owner,
     string FilePath,
     int PageNumber,
-    bool Thumbnail);
+    bool Thumbnail,
+    bool RenderAnnotations = true);
 
 /// <summary>
 /// A process-wide, priority-ordered render lane. Every PDFium page render still takes the
