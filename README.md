@@ -82,9 +82,11 @@ share the top row. macOS and Linux keep their native window frame and the tab ba
   while a long document is scanned.
 - **Text recognition (OCR) for scanned PDFs** — the toolbar OCR button recognizes the whole
   document on demand, then search, select, copy and highlight like any text PDF. Pages that
-  already have a text layer are skipped. The PP-OCRv6 tiny model is embedded in the app,
-  inference is pure managed CPU code with no native OCR library, and nothing is downloaded
-  at run time.
+  already have a text layer are skipped. While it runs, a scan beam crosses the page, the
+  button shows live progress, and each finished page ticks in the thumbnail rail; the lines
+  that become searchable flash once at the end. The PP-OCRv6 tiny model is embedded in the
+  app, inference is pure managed CPU code with no native OCR library, and nothing is
+  downloaded at run time.
 - **Text selection and copy** — drag across text and pages, double-click a
   word, `Ctrl+A` selects the document (up to 1,000 pages), and `Ctrl+C` copies the result.
 - **Remembers your place** in every document, including the offset within the

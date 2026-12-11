@@ -293,6 +293,15 @@ Recognition is cancellable between pages, and the per-tab `_ocrCancellation` is 
 close. English and Chinese share the tiny model; the reader UI reports progress in the status
 bar.
 
+The scan animation is deliberately App-only and never touches the page bitmap or the OCR
+thread. `MainWindowViewModel` exposes `OcrProgress`, `IsOcrRunning` and a completion state;
+each `PageViewModel` gets `IsOcrRunning` plus an `OcrFlashToken`, and each
+`ThumbnailViewModel` gets "current" and "done" flags. Two small controls render it:
+`OcrProgressIcon` replaces the toolbar glyph with a progress arc/check, and
+`OcrScanOverlay` draws the beam and the one-shot highlight with a 16 ms dispatcher timer.
+Both are skipped when `MotionSettings` reads Windows' "show animations" preference as off,
+and the overlay refuses to replay a flash for a page scrolled into view long after the pass.
+
 ## Annotations and saving
 
 Annotations are added to the resident PDFium document in memory and leave it by one of two

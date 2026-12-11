@@ -133,6 +133,10 @@ public sealed class OcrAppIntegrationTests : IDisposable
         Assert.False(viewModel.IsOcrRunning);
         Assert.Equal(services.Localization.T("L.OcrDocumentDone"), viewModel.StatusMessage);
         Assert.True(viewModel.Pages[0].HasTextLayer);
+        Assert.True(viewModel.Thumbnails[0].IsOcrDone);
+        Assert.False(viewModel.Thumbnails[0].IsOcrCurrent);
+        Assert.True(viewModel.Pages[0].OcrFlashToken > 0);
+        Assert.Equal(0, viewModel.OcrProgress);
 
         viewModel.SearchQuery = "PDF";
         await viewModel.SearchCommand.ExecuteAsync(null);

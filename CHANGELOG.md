@@ -15,6 +15,11 @@ semantic versioning once it reaches 1.0.
   highlights all work. The PP-OCRv6 tiny model is embedded in the app, inference is pure
   managed CPU code with no native OCR library, and nothing is downloaded; recognition is
   never started automatically.
+- The OCR pass is now visible while it runs: a soft teal beam sweeps the page, the toolbar
+  button carries a progress ring, the thumbnail rail marks the page being recognized and
+  ticks each page as it finishes, and the status bar shows determinate progress with cancel.
+  When the pass ends, the lines that just became searchable flash once. The animations are
+  skipped when Windows' "show animations" setting is off.
 
 ## [0.9.4] - 2026-12-09
 

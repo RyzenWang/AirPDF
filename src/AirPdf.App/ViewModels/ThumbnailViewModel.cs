@@ -20,6 +20,8 @@ public sealed class ThumbnailViewModel : ObservableObject, IDisposable
     private int _generation;
     private WriteableBitmap? _image;
     private bool _isRendering;
+    private bool _isOcrCurrent;
+    private bool _isOcrDone;
 
     /// <summary>Raised whenever the thumbnail's bitmap is installed or dropped.</summary>
     public event EventHandler? BitmapChanged;
@@ -65,6 +67,24 @@ public sealed class ThumbnailViewModel : ObservableObject, IDisposable
     {
         get => _isRendering;
         private set => SetProperty(ref _isRendering, value);
+    }
+
+    /// <summary>The page currently being recognized; the rail draws a coral outline.</summary>
+    public bool IsOcrCurrent => _isOcrCurrent;
+
+    /// <summary>A page that OCR has made searchable; the rail draws a check badge.</summary>
+    public bool IsOcrDone => _isOcrDone;
+
+    public void MarkOcrCurrent(bool current) =>
+        SetProperty(ref _isOcrCurrent, current, nameof(IsOcrCurrent));
+
+    public void MarkOcrDone(bool done) =>
+        SetProperty(ref _isOcrDone, done, nameof(IsOcrDone));
+
+    public void ResetOcrState()
+    {
+        MarkOcrCurrent(false);
+        MarkOcrDone(false);
     }
 
     public void Activate()

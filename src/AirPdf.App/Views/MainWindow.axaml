@@ -517,7 +517,14 @@
                   IsVisible="{Binding IsDocumentOpen}"
                   AutomationProperties.Name="{DynamicResource L.Ocr}"
                   ToolTip.Tip="{DynamicResource L.Ocr}">
-            <Path Classes="icon" Data="{StaticResource IconOcr}" />
+            <controls:OcrProgressIcon Width="22"
+                                      Height="22"
+                                      Progress="{Binding OcrProgress}"
+                                      IsRunning="{Binding IsOcrRunning}"
+                                      IsComplete="{Binding OcrCompletionVisible}"
+                                      IconBrush="{DynamicResource TextPrimaryBrush}"
+                                      RingBrush="{DynamicResource AccentBrush}"
+                                      CheckBrush="{DynamicResource TealBrush}" />
           </Button>
           <Button x:Name="PageLayoutButton"
                   Classes="icon"
@@ -1832,7 +1839,9 @@
                       IsVisible="{Binding IsOcrRunning}">
             <ProgressBar Width="56"
                          Height="4"
-                         IsIndeterminate="True"
+                         Minimum="0"
+                         Maximum="1"
+                         Value="{Binding OcrProgress}"
                          VerticalAlignment="Center" />
             <TextBlock Text="{Binding OcrStatusText}"
                        Classes="caption"

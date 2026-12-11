@@ -153,6 +153,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _loadCancellation;
     private CancellationTokenSource? _searchCancellation;
     private CancellationTokenSource? _ocrCancellation;
+    private readonly HashSet<int> _ocrRecognizedThisPass = [];
+    private int _ocrCurrentThumbnailPage;
+    private int _ocrFlashSequence;
+    private IDisposable? _ocrCompletionTimer;
     private CancellationTokenSource? _detailsCancellation;
     private Task? _detailsTask;
     private bool _detailsLoaded;
@@ -394,6 +398,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>True while an OCR pass is rendering and recognising pages.</summary>
     [ObservableProperty]
     private bool _isOcrRunning;
+
+    /// <summary>0..1 progress of the current OCR pass; drives the toolbar ring and status bar.</summary>
+    [ObservableProperty]
+    private double _ocrProgress;
+
+    /// <summary>True briefly after a successful pass, so the toolbar can show a check.</summary>
+    [ObservableProperty]
+    private bool _ocrCompletionVisible;
 
     /// <summary>Progress line shown in the status bar while OCR runs; empty when idle.</summary>
     [ObservableProperty]
@@ -3351,20 +3363,32 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var cancellation = new CancellationTokenSource();
         _ocrCancellation = cancellation;
 
+        HideOcrCompletion();
+        _ocrRecognizedThisPass.Clear();
+        _ocrCurrentThumbnailPage = 0;
+        OcrProgress = 0;
         IsOcrRunning = true;
         OcrStatusText = _localization.Format("L.OcrProgressFormat", 0, PageCount);
+        foreach (var page in Pages)
+        {
+            page.IsOcrRunning = true;
+        }
 
         var progress = new Progress<OcrProgress>(value =>
         {
             if (ReferenceEquals(_ocrCancellation, cancellation) && !cancellation.IsCancellationRequested)
             {
+                var processed = value.PagesRecognized + value.PagesSkipped;
+                OcrProgress = Math.Clamp(processed / (double)Math.Max(1, value.PageCount), 0, 1);
+                SetOcrCurrentThumbnail(value.PageNumber);
                 OcrStatusText = _localization.Format(
                     "L.OcrProgressFormat",
-                    value.PagesRecognized + value.PagesSkipped,
+                    processed,
                     value.PageCount);
             }
         });
 
+        var succeeded = false;
         try
         {
             var recognizedPages = await _services.Ocr.RecognizeDocumentAsync(
@@ -3378,6 +3402,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             if (!cancellation.IsCancellationRequested && ReferenceEquals(_document, document))
             {
+                succeeded = true;
+                OcrProgress = 1;
+                ClearOcrCurrentThumbnail();
+
+                if (recognizedPages.Count > 0)
+                {
+                    // Variant E: flash the lines that just became searchable.
+                    var token = ++_ocrFlashSequence;
+                    var flashedAt = DateTimeOffset.Now;
+                    foreach (var page in Pages)
+                    {
+                        if (_ocrRecognizedThisPass.Contains(page.Number))
+                        {
+                            page.OcrFlashStartedAt = flashedAt;
+                            page.OcrFlashToken = token;
+                        }
+                    }
+
+                    ShowOcrCompletion();
+                }
+
                 ShowStatus(_localization.T(
                     recognizedPages.Count > 0 ? "L.OcrDocumentDone" : "L.OcrAlreadyHasText"));
             }
@@ -3393,15 +3438,85 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         finally
         {
+            if (!succeeded)
+            {
+                HideOcrCompletion();
+            }
+
             if (ReferenceEquals(_ocrCancellation, cancellation))
             {
                 _ocrCancellation = null;
                 IsOcrRunning = false;
                 OcrStatusText = string.Empty;
+                ClearOcrCurrentThumbnail();
+                OcrProgress = 0;
+                foreach (var page in Pages)
+                {
+                    page.IsOcrRunning = false;
+                }
             }
 
             cancellation.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Moves the coral "currently recognizing" outline to one page. Called once per page
+    /// from the OCR progress callback, so it never scans the whole thumbnail list.
+    /// </summary>
+    private void SetOcrCurrentThumbnail(int pageNumber)
+    {
+        if (_ocrCurrentThumbnailPage == pageNumber)
+        {
+            return;
+        }
+
+        var previous = _ocrCurrentThumbnailPage;
+        _ocrCurrentThumbnailPage = pageNumber;
+
+        if (previous >= 1 && previous <= Thumbnails.Count)
+        {
+            Thumbnails[previous - 1].MarkOcrCurrent(false);
+        }
+
+        if (pageNumber >= 1 && pageNumber <= Thumbnails.Count)
+        {
+            Thumbnails[pageNumber - 1].MarkOcrCurrent(true);
+        }
+    }
+
+    private void ClearOcrCurrentThumbnail() => SetOcrCurrentThumbnail(0);
+
+    private void MarkOcrThumbnailDone(int pageNumber)
+    {
+        if (pageNumber < 1 || pageNumber > Thumbnails.Count)
+        {
+            return;
+        }
+
+        var thumbnail = Thumbnails[pageNumber - 1];
+        thumbnail.MarkOcrCurrent(false);
+        thumbnail.MarkOcrDone(true);
+    }
+
+    private void ShowOcrCompletion()
+    {
+        _ocrCompletionTimer?.Dispose();
+        OcrCompletionVisible = true;
+        _ocrCompletionTimer = DispatcherTimer.RunOnce(
+            () =>
+            {
+                _ocrCompletionTimer = null;
+                OcrCompletionVisible = false;
+            },
+            TimeSpan.FromSeconds(1.25));
+    }
+
+    private void HideOcrCompletion()
+    {
+        _ocrCompletionTimer?.Dispose();
+        _ocrCompletionTimer = null;
+        OcrCompletionVisible = false;
     }
 
     /// <summary>
@@ -3423,10 +3538,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         _documentService.SetOcrTextPage(page);
+        _ocrRecognizedThisPass.Add(page.PageNumber);
 
         if (_textLoader is { } loader)
         {
             await loader.PublishAsync(page).ConfigureAwait(true);
+        }
+
+        // The publish callback runs on the OCR worker; the rail is a UI object.
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            MarkOcrThumbnailDone(page.PageNumber);
+        }
+        else
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => MarkOcrThumbnailDone(page.PageNumber));
         }
     }
 
@@ -4173,6 +4299,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         CancelSafely(_ocrCancellation);
         _ocrCancellation = null;
+        HideOcrCompletion();
+        ClearOcrCurrentThumbnail();
+        OcrProgress = 0;
         IsOcrRunning = false;
         OcrStatusText = string.Empty;
 

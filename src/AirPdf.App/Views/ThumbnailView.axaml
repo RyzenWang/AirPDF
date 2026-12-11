@@ -14,6 +14,33 @@
             ClipToBounds="True">
       <Panel>
         <Image Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapInterpolationMode="MediumQuality" />
+        <Border IsVisible="{Binding IsOcrCurrent}"
+                BorderBrush="{DynamicResource AccentBrush}"
+                BorderThickness="2"
+                CornerRadius="3" />
+        <Border IsVisible="{Binding IsOcrDone}"
+                BorderBrush="{DynamicResource TealBrush}"
+                BorderThickness="2"
+                CornerRadius="3" />
+        <Border IsVisible="{Binding IsOcrDone}"
+                Width="18"
+                Height="18"
+                Margin="0,0,4,4"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                CornerRadius="9"
+                Background="{DynamicResource TealBrush}">
+          <Path Data="M4 9l2 2 4-4"
+                Stroke="White"
+                StrokeThickness="1.7"
+                StrokeLineCap="Round"
+                StrokeJoin="Round"
+                Stretch="Uniform"
+                Width="10"
+                Height="10"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center" />
+        </Border>
         <Border IsVisible="{Binding ShowPlaceholder}" Background="{DynamicResource PagePlaceholderBrush}">
           <ProgressBar IsIndeterminate="{Binding IsRendering}"
                        Width="54"

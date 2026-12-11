@@ -48,6 +48,8 @@ public sealed class PageViewModel : ObservableObject, IDisposable
     private Task? _linkLoad;
     private IReadOnlyList<PdfSearchRect> _selectionRects = [];
     private double _inkWidthPoints = 2;
+    private bool _isOcrRunning;
+    private int _ocrFlashToken;
 
     /// <summary>Raised whenever the page's bitmap is installed or dropped.</summary>
     public event EventHandler? BitmapChanged;
@@ -175,6 +177,29 @@ public sealed class PageViewModel : ObservableObject, IDisposable
     public IReadOnlyList<PdfTextWord> Words => _words;
 
     public bool HasTextLayer => _words.Count > 0;
+
+    /// <summary>True while the document-wide OCR pass is running; drives the scan beam.</summary>
+    public bool IsOcrRunning
+    {
+        get => _isOcrRunning;
+        set => SetProperty(ref _isOcrRunning, value);
+    }
+
+    /// <summary>
+    /// Increments when an OCR pass ends. The page overlay watches this value to play the
+    /// short highlight flash without the view model knowing about animation objects.
+    /// </summary>
+    public int OcrFlashToken
+    {
+        get => _ocrFlashToken;
+        set => SetProperty(ref _ocrFlashToken, value);
+    }
+
+    /// <summary>
+    /// When the flash token was issued. A page scrolled into view long after the pass must
+    /// not replay a flash just because it sees the recorded token for the first time.
+    /// </summary>
+    public DateTimeOffset OcrFlashStartedAt { get; set; }
 
     public IReadOnlyList<PdfSearchRect> SelectionRects
     {

@@ -29,6 +29,13 @@
                                          ActiveRects="{Binding ActiveHighlightRects}"
                                          IsVisible="{Binding HasHighlights}" />
 
+        <!-- OCR variant E: scan beam while the document pass runs, then a highlight flash
+             over the lines that just became searchable. -->
+        <controls:OcrScanOverlay IsScanning="{Binding IsOcrRunning}"
+                                 FlashToken="{Binding OcrFlashToken}"
+                                 BeamBrush="{DynamicResource TealBrush}"
+                                 FlashBrush="{DynamicResource SearchHighlightBrush}" />
+
         <Border IsVisible="{Binding ShowPlaceholder}" Background="{DynamicResource PagePlaceholderBrush}">
           <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
             <ProgressBar IsIndeterminate="{Binding IsRendering}"
