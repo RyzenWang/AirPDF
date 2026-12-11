@@ -112,6 +112,26 @@ public sealed class OcrTextPageBuilderTests
         Assert.False(page.HasText);
     }
 
+    [Fact]
+    public void EdgeCharacterBoxes_ExtendToTheDetectedLineBox()
+    {
+        // CTC boxes at the line edges are often narrower than the line detector box; a
+        // whole-line selection painted from them stopped short of the first/last glyph.
+        var line = new OcrLine(
+            "ab",
+            Rect(0, 10, 100, 20),
+            DetectionScore: 0.99f,
+            RecognitionScore: 0.99f,
+            Characters: [Char("a", 10), Char("b", 20)]);
+
+        var page = OcrTextPageBuilder.Build(1, new OcrPage([line]), PixelWidth, PixelHeight);
+
+        var word = Assert.Single(page.Words);
+        Assert.Equal(0, word.Chars[0].Bounds.X, 6);
+        Assert.Equal(1.0, word.Chars[1].Bounds.X + word.Chars[1].Bounds.Width, 6);
+        Assert.Equal(1.0, word.Bounds.Width, 6);
+    }
+
     private static OcrCharacter Char(string text, float left) =>
         new(text, Rect(left, 10, left + 10, 20), 0.99f);
 

@@ -301,7 +301,10 @@ The path is:
    orientation classifier stays embedded in both modes.
 4. `OcrTextPageBuilder` normalizes the boxes to 0..1 top-left display space (rotation is
    already applied by the renderer), splits Latin words at spaces and CJK into one word per
-   character, and keeps per-character boxes.
+   character, and keeps per-character boxes. CTC alignment leaves the first and last
+   character boxes inset from the detector's line box, so the builder stretches only those
+   two edge boxes to the line bounds; recognized text is untouched, but selection and
+   highlight reach the first and last glyph on the line.
 5. The page is stored with `PdfDocumentService.SetOcrTextPage` and delivered through
    `TextLayerLoader.PublishAsync`. From there the existing search, selection, copy and
    highlight code paths see an ordinary text layer; the only special case is the

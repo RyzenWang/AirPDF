@@ -85,9 +85,59 @@ public static class OcrTextPageBuilder
         {
             entries = DistributeEvenly(line);
         }
+        else
+        {
+            // CTC alignment tends to leave the first and last glyph boxes inset from the
+            // detector's line box. The selection overlay paints those boxes literally, so a
+            // whole-line selection stopped a few pixels short of the first and last glyphs.
+            // Stretch only the two edge boxes to the detection box; inner glyph alignment is
+            // unchanged and the recognised text is untouched.
+            entries = AlignEdgeBoxes(line, entries);
+        }
 
         return entries;
     }
+
+    private static CharEntry[] AlignEdgeBoxes(OcrLine line, CharEntry[] entries)
+    {
+        if (line.Box.Width <= 0)
+        {
+            return entries;
+        }
+
+        var firstIndex = Array.FindIndex(entries, entry => entry.Box is not null);
+        var lastIndex = Array.FindLastIndex(entries, entry => entry.Box is not null);
+        if (firstIndex < 0 || lastIndex < 0)
+        {
+            return entries;
+        }
+
+        if (firstIndex == lastIndex)
+        {
+            var only = entries[firstIndex].Box!.Value;
+            entries[firstIndex] = new CharEntry(
+                entries[firstIndex].Value,
+                StretchHorizontal(
+                    only,
+                    MathF.Min(only.Left, line.Box.Left),
+                    MathF.Max(only.Right, line.Box.Right)));
+            return entries;
+        }
+
+        var first = entries[firstIndex].Box!.Value;
+        entries[firstIndex] = new CharEntry(
+            entries[firstIndex].Value,
+            StretchHorizontal(first, MathF.Min(first.Left, line.Box.Left), first.Right));
+
+        var last = entries[lastIndex].Box!.Value;
+        entries[lastIndex] = new CharEntry(
+            entries[lastIndex].Value,
+            StretchHorizontal(last, last.Left, MathF.Max(last.Right, line.Box.Right)));
+        return entries;
+    }
+
+    private static OcrBox StretchHorizontal(OcrBox box, float left, float right) =>
+        new(left, box.Top, right, box.Top, right, box.Bottom, left, box.Bottom);
 
     private static bool HasOneBoxPerNonSpaceCharacter(string text, IReadOnlyList<OcrCharacter> characters)
     {

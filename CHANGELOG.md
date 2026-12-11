@@ -27,6 +27,14 @@ semantic versioning once it reaches 1.0.
   off by default; standard OCR stays fully embedded and offline. If the download fails, the
   toggle stays off and a localized error is shown.
 
+### Fixed
+
+- OCR selection rectangles now reach the first and last glyph on every line. CTC character
+  boxes are slightly inset from the detector's line box, so a whole-line selection looked
+  clipped at both ends, most visibly on short signature lines. The OCR text layer stretches
+  only the two edge character boxes to the detected line box; the recognised text and the
+  inner character alignment are unchanged.
+
 ## [0.9.4] - 2026-12-09
 
 ### Fixed
