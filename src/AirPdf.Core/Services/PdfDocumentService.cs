@@ -15,7 +15,9 @@ namespace AirPdf.Core.Services;
 /// </remarks>
 public sealed class PdfDocumentService : IDisposable
 {
-    private static readonly PdfNativeGate RenderGate = new();
+    // Shared with the print service: one gate for the process, because PDFium is not
+    // thread-safe and a print job renders pages from its own document handle.
+    private static readonly PdfNativeGate RenderGate = PdfNativeGate.Shared;
     private static readonly RenderPriorityQueue RenderQueue = new();
 
     private static readonly StringComparison PathComparison = OperatingSystem.IsWindows()

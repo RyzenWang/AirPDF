@@ -363,6 +363,49 @@ produces eight annotations and **one** undo step, because that is what the reade
 they expect Ctrl+Z to take back.
 Until a copy is written, `HasUnsavedAnnotations` is set and the window title carries a marker.
 Annotations that vanish on close would be the kind of bug a reader never forgives.
+
+## Printing
+
+Printing is a second rendering pipeline, not a mode of the first one. The reader's pages are
+bitmaps sized for the screen (capped at 2400 px wide and 7 MP), and an A4 page at a printer's
+600 dpi is 139 MB as a bitmap. A printed page therefore never becomes a bitmap: PDFium draws
+it into the printer's device context with `FPDF_RenderPage` after
+`FPDF_SetPrintMode(FPDF_PRINTMODE_EMF)`, and the GDI driver resolves the recorded EMF at its
+own resolution. Both entry points are declared under `#if defined(_WIN32)` in pdfium's public
+header, so this layer is Windows-only by construction.
+
+```
+PDF file ──► PdfiumDocument ──► FPDF_RenderPage(HDC) ──► EMF ──► driver ──► spooler
+                  ▲                      ▲
+            PdfNativeGate        PrintLayout (points ► device px)
+```
+
+The pieces live in `AirPdf.Core/Printing`: `PrintPageRange` parses what the reader typed,
+`PrintLayout` turns a page's points into a device rectangle and a quarter turn,
+`WindowsPrintJob` owns the device context and the `StartDoc`/`StartPage`/`EndPage`/`EndDoc`
+sequence, and `PdfPrintService` runs the loop. `WindowsPrintDialog` wraps `PrintDlgExW` and
+hands back the DEVMODE, which is how paper size, duplex and copies reach the driver without
+the app understanding any of them.
+
+Three rules matter more than the code:
+
+- **GDI is thread-affine.** The whole job runs inside one `Task.Run`, because `StartDoc`
+  through `EndDoc` must happen on the thread that opened the device context.
+- **PDFium is serialized by one gate.** `PdfNativeGate.Shared` is the same gate the reader
+  renders through, acquired per page, so a long print job yields between pages instead of
+  freezing the window, and can never overlap a page render.
+- **An unfinished job is aborted.** Disposing a job calls `AbortDoc`, so a cancelled print
+  does not appear on paper ten seconds later.
+
+`PrintLayout` is deliberately pure and has no P/Invoke, because the geometry is the part that
+is easy to get wrong: PDFium maps a page into the rectangle it is given independently per
+axis, so a rectangle with the wrong aspect ratio stretches the page instead of scaling it.
+Its tests use fake printers and cover the quarter-turn cases.
+
+The Windows integration test prints to `Microsoft Print to PDF` and inspects the file the
+driver wrote, so it needs no hardware and runs in CI. See `docs/PRINTING.md` for what the
+spike measured, how to run it, and what still needs a human.
+
 ## Windows and shared state
 
 Each window owns its document, page view models, renderer, and dialog service, so closing
