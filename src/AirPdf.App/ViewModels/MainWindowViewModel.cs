@@ -2,6 +2,7 @@ using System.Globalization;
 using AirPdf.App.Rendering;
 using AirPdf.App.Services;
 using AirPdf.Core.Models;
+using AirPdf.Core.Printing;
 using AirPdf.Core.Services;
 using AirPdf.Core.Services.Ocr;
 using Avalonia;
@@ -58,6 +59,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly SettingsService _settingsService;
     private readonly UpdateService _updateService;
     private readonly IUserDialogService _dialogs;
+    private readonly IPrintService _print;
     private readonly LocalizationService _localization;
     private readonly ThemeService _theme;
     private readonly IWindowService _windows;
@@ -199,7 +201,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IUserDialogService dialogs,
         IWindowService windows,
         ITabService? tabs = null,
-        bool isHomeTab = false)
+        bool isHomeTab = false,
+        IPrintService? print = null)
     {
         _documentService = documentService;
         _searchService = searchService;
@@ -207,6 +210,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settingsService = services.SettingsService;
         _updateService = services.Updates;
         _dialogs = dialogs;
+        _print = print ?? UnsupportedPrintService.Instance;
         _localization = services.Localization;
         _theme = services.Theme;
         _windows = windows;
@@ -426,6 +430,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _ocrStatusText = string.Empty;
 
+    /// <summary>True from the moment the print dialog opens until the job is spooled.</summary>
+    [ObservableProperty]
+    private bool _isPrinting;
+
+    /// <summary>0..1 progress of the current print job, by page.</summary>
+    [ObservableProperty]
+    private double _printProgress;
+
+    /// <summary>Localized "printing page n of m" line shown in the status bar; empty when idle.</summary>
+    [ObservableProperty]
+    private string _printStatusText = string.Empty;
+
+    /// <summary>Lifetime of the current print job; cancelling it aborts the spooled document.</summary>
+    private CancellationTokenSource? _printCancellation;
+
     [ObservableProperty]
     private string _searchQuery = string.Empty;
 
@@ -586,6 +605,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool IsOcrAvailable => _services.Ocr.IsAvailable;
 
     public bool HasOcrStatus => !string.IsNullOrWhiteSpace(OcrStatusText);
+
+    /// <summary>
+    /// Whether this window can print at all. The toolbar hides the button rather than showing
+    /// one that cannot work, so macOS and Linux look exactly as they did before printing.
+    /// </summary>
+    public bool IsPrintAvailable => _print.IsSupported && IsDocumentOpen;
 
     /// <summary>The familiar OCR glyph hides only while the completion check replaces it.</summary>
     public bool ShowOcrGlyph => !OcrCompletionVisible;
@@ -2561,6 +2586,117 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             CrashLog.Write("SaveDocument", unexpected);
             SetError(_localization.T("L.ErrorEditFailed"));
+        }
+    }
+
+    /// <summary>
+    /// Prints the document through the platform's print dialog.
+    /// </summary>
+    /// <remarks>
+    /// The job prints a snapshot written with <c>FPDF_SaveAsCopy</c>, not the file on disk:
+    /// highlights and ink that have not been saved exist only in the open PDFium document, and
+    /// printing the path would silently drop them. The snapshot also means the reader keeps
+    /// editing while the job runs, and the file is deleted when the job ends.
+    /// </remarks>
+    [RelayCommand(CanExecute = nameof(CanPrint))]
+    private async Task PrintAsync()
+    {
+        if (!CanPrint())
+        {
+            return;
+        }
+
+        CancelSafely(_printCancellation);
+        var cancellation = new CancellationTokenSource();
+        _printCancellation = cancellation;
+
+        var snapshot = CreatePrintSnapshotPath();
+        IsPrinting = true;
+        PrintProgress = 0;
+        PrintStatusText = _localization.T("L.PrintPreparing");
+
+        try
+        {
+            await _documentService.SaveCopyAsync(FilePath, snapshot, cancellation.Token).ConfigureAwait(true);
+
+            var progress = new Progress<PrintProgress>(value =>
+            {
+                if (!ReferenceEquals(_printCancellation, cancellation) || cancellation.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                PrintProgress = Math.Clamp(
+                    value.PagesPrinted / (double)Math.Max(1, value.PagesTotal),
+                    0,
+                    1);
+                PrintStatusText = _localization.Format(
+                    "L.PrintProgressFormat",
+                    value.PagesPrinted,
+                    value.PagesTotal);
+            });
+
+            var outcome = await _print
+                .PrintAsync(new PrintJobRequest(snapshot, FileName, PageCount), progress, cancellation.Token)
+                .ConfigureAwait(true);
+
+            if (outcome is not null)
+            {
+                ShowStatus(_localization.Format(
+                    outcome.PagesPrinted == 1 ? "L.PrintedOne" : "L.PrintedMany",
+                    outcome.PagesPrinted));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            ShowStatus(_localization.T("L.PrintCancelled"));
+        }
+        catch (Exception unexpected)
+        {
+            CrashLog.Write("Print", unexpected);
+            await _dialogs.ShowErrorAsync(_localization.T("L.PrintFailed"), unexpected.Message);
+        }
+        finally
+        {
+            TryDeleteSnapshot(snapshot);
+
+            if (ReferenceEquals(_printCancellation, cancellation))
+            {
+                _printCancellation = null;
+                IsPrinting = false;
+                PrintStatusText = string.Empty;
+                PrintProgress = 0;
+            }
+
+            cancellation.Dispose();
+        }
+    }
+
+    private bool CanPrint() => IsDocumentOpen && !IsBusy && !IsPrinting && _print.IsSupported;
+
+    /// <summary>Stops the current job; the spooler is aborted rather than just abandoned.</summary>
+    [RelayCommand]
+    private void CancelPrint() => CancelSafely(_printCancellation);
+
+    /// <summary>Temp folder rather than next to the document: a print must never touch it.</summary>
+    private static string CreatePrintSnapshotPath() =>
+        Path.Combine(Path.GetTempPath(), "AirPdf", $"print-{Guid.NewGuid():N}.pdf");
+
+    private static void TryDeleteSnapshot(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+            // The spooler may still hold the file; a stray temp file must not break printing.
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 
@@ -5063,6 +5199,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(TabTitle));
         OnPropertyChanged(nameof(IsWelcomeVisible));
+        OnPropertyChanged(nameof(IsPrintAvailable));
         OnPropertyChanged(nameof(IsSidebarShown));
         OnPropertyChanged(nameof(CanGoPrevious));
         OnPropertyChanged(nameof(CanGoNext));
@@ -5072,6 +5209,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         RecognizePrimaryTextCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanRecognizeText));
         OnPropertyChanged(nameof(ShowOcrSuggestion));
+        PrintCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnIsSidebarVisibleChanged(bool value) => OnPropertyChanged(nameof(IsSidebarShown));
@@ -5134,6 +5272,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanRecognizeText));
         OnPropertyChanged(nameof(CanToggleOcrAccuracy));
         ToggleOcrAccuracyCommand.NotifyCanExecuteChanged();
+        PrintCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
@@ -5184,6 +5323,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         RecognizePrimaryTextCommand.NotifyCanExecuteChanged();
         ToggleOcrAccuracyCommand.NotifyCanExecuteChanged();
     }
+
+    partial void OnIsPrintingChanged(bool value) => PrintCommand.NotifyCanExecuteChanged();
 
     partial void OnIsOcrModelDownloadingChanged(bool value)
     {

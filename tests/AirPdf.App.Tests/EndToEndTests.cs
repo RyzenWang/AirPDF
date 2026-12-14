@@ -4,6 +4,7 @@ using AirPdf.App.Layout;
 using AirPdf.App.Services;
 using AirPdf.App.ViewModels;
 using AirPdf.App.Views;
+using AirPdf.Core.Printing;
 using AirPdf.Core.Services;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -36,6 +37,7 @@ public sealed class EndToEndTests : IDisposable
     private readonly MainWindowViewModel _home;
     private readonly StubDialogService _dialogs = new();
     private readonly StubWindowService _windows = new();
+    private readonly FakePrintService _print = new();
 
     public EndToEndTests()
     {
@@ -45,7 +47,8 @@ public sealed class EndToEndTests : IDisposable
             _windows,
             null,
             restoreWindowPosition: false,
-            _dialogs);
+            _dialogs,
+            _print);
         _window.Show();
 
         _home = Assert.IsType<MainWindowViewModel>(_window.DataContext);
@@ -71,6 +74,27 @@ public sealed class EndToEndTests : IDisposable
         {
             Directory.Delete(_settingsDirectory, recursive: true);
         }
+    }
+
+    [AvaloniaFact]
+    public async Task ControlP_PrintsTheActiveDocument()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 0);
+
+        // The print button exists only for a document on a platform that can print.
+        var printButton = _window.FindControl<Button>("PrintButton");
+        Assert.NotNull(printButton);
+        Assert.True(printButton!.IsVisible);
+
+        _window.KeyPressQwerty(PhysicalKey.P, RawInputModifiers.Control);
+
+        await WaitAsync(() => _print.Calls == 1);
+        Assert.Equal("sample.pdf", _print.DocumentName);
+        Assert.Equal(8, _print.PageCount);
+
+        // A finished job leaves the status bar alone again.
+        await WaitAsync(() => !document.IsPrinting);
     }
 
     [AvaloniaFact]
@@ -1429,6 +1453,32 @@ public sealed class EndToEndTests : IDisposable
             }
 
             await Task.Delay(50);
+        }
+    }
+
+    /// <summary>
+    /// Stands in for the Win32 print dialog: records what the view model asked to print and
+    /// completes immediately, so Ctrl+P can be exercised without a printer.
+    /// </summary>
+    private sealed class FakePrintService : IPrintService
+    {
+        public bool IsSupported => true;
+
+        public int Calls { get; private set; }
+
+        public string? DocumentName { get; private set; }
+
+        public int PageCount { get; private set; }
+
+        public Task<PrintOutcome?> PrintAsync(
+            PrintJobRequest request,
+            IProgress<PrintProgress>? progress,
+            CancellationToken cancellationToken)
+        {
+            Calls++;
+            DocumentName = request.DocumentName;
+            PageCount = request.PageCount;
+            return Task.FromResult<PrintOutcome?>(new PrintOutcome("Test queue", 1, request.PageCount));
         }
     }
 

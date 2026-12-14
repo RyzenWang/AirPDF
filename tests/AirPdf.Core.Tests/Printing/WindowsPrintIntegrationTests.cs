@@ -56,9 +56,8 @@ public sealed class WindowsPrintIntegrationTests
         {
             var request = new PrintRequest(
                 SamplePath,
-                queue,
-                PrintPageRange.Parse("2-3", 8),
-                OutputFile: outputPath);
+                WindowsPrintTicket.ForPrinter(queue, outputPath),
+                PrintPageRange.Parse("2-3", 8));
 
             var outcome = await PdfPrintService.PrintAsync(request);
 
@@ -172,7 +171,10 @@ public sealed class WindowsPrintIntegrationTests
         {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
                 PdfPrintService.PrintAsync(
-                    new PrintRequest(SamplePath, queue, PrintPageRange.All(8), OutputFile: outputPath),
+                    new PrintRequest(
+                        SamplePath,
+                        WindowsPrintTicket.ForPrinter(queue, outputPath),
+                        PrintPageRange.All(8)),
                     cancellationToken: cancellation.Token));
 
             Assert.False(
@@ -197,7 +199,10 @@ public sealed class WindowsPrintIntegrationTests
 
         var error = await Assert.ThrowsAsync<PrintException>(() =>
             PdfPrintService.PrintAsync(
-                new PrintRequest(SamplePath, "AirPDF no such queue", PrintPageRange.Single(1))));
+                new PrintRequest(
+                    SamplePath,
+                    WindowsPrintTicket.ForPrinter("AirPDF no such queue"),
+                    PrintPageRange.Single(1))));
 
         // ERROR_INVALID_PRINTER_NAME.
         Assert.Equal(1801, error.Win32Error);

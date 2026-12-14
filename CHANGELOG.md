@@ -8,6 +8,14 @@ semantic versioning once it reaches 1.0.
 
 ### Added
 
+- Printing, on Windows. `Ctrl+P` or the new toolbar button opens the native print dialog, so
+  paper size, orientation, duplex and copies are the driver's own settings. The job prints a
+  snapshot written with `FPDF_SaveAsCopy`, which means unsaved highlights, ink and notes come
+  out on paper exactly as they appear on screen, and the reader keeps scrolling while pages
+  spool. Each page is drawn through PDFium's EMF device, so text and lines stay vector at the
+  printer's resolution. The status bar shows page progress and a cancel button, and
+  cancelling aborts the spooled document instead of leaving it to print. macOS and Linux
+  still have no printing path and therefore no toolbar button.
 - Text recognition (OCR) for scanned PDFs. The toolbar OCR button runs the scope selected in
   its caret flyout: the whole document by default or the current page; the same two commands
   are in a new OCR submenu of the page right-click menu. Pages that already have a text layer

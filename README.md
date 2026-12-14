@@ -37,8 +37,8 @@ small .NET application with a hand-built Avalonia interface.
 > [GitHub Releases](https://github.com/RyzenWang/AirPDF/releases/latest); macOS and Linux
 > ship as portable archives. The Store listing can trail the GitHub release. Highlights,
 > underlines, strikethrough, squiggly underlines, ink, notes, bookmarks, tabs, a custom
-> Windows titlebar, undo/redo, and saving are in; printing is not. See the
-> [roadmap](#roadmap).
+> Windows titlebar, undo/redo, saving, and printing on Windows are in; macOS and Linux still
+> need the printing path. See the [roadmap](#roadmap).
 
 ---
 
@@ -97,6 +97,11 @@ share the top row. macOS and Linux keep their native window frame and the tab ba
 - **Remembers your zoom** too — fit width, fit page, or an exact factor, per
   document.
 - **Zoom** with fit width, fit page, actual size, presets, and `Ctrl` + wheel.
+- **Printing (Windows)** — `Ctrl+P` or the toolbar button opens the Windows print dialog, so
+  paper size, orientation, duplex and copies are whatever the driver knows. The job prints a
+  snapshot of the document, which means unsaved highlights and ink reach the paper too, and
+  the reader keeps scrolling while the job spools. Page progress and a cancel button live in
+  the status bar.
 - **Password-protected PDFs** with a proper unlock prompt.
 - **Light, dark, and high-contrast themes**, following the system on first launch.
 - **Status bar** with the page position and a reading-progress percentage.
@@ -289,6 +294,7 @@ gh workflow run signing-check.yml --repo RyzenWang/AirPDF
 | `Ctrl+T` / `Cmd+T` | Open a new tab |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab |
 | `Ctrl+F` / `Cmd+F` | Find in document |
+| `Ctrl+P` / `Cmd+P` | Print (Windows) |
 | `Ctrl+D` / `Cmd+D` | Add a bookmark at the current position |
 | `Ctrl+Shift+H` / `Cmd+Shift+H` | Highlight the selected text |
 | `Ctrl+Shift+K` / `Cmd+Shift+K` | Turn drawing on or off (freehand ink) |
@@ -372,7 +378,8 @@ docs/                   Screenshots and architecture notes
 
 ## Limitations
 
-- No form filling, printing, or PDF text editing.
+- No form filling or PDF text editing.
+- Printing is Windows-only for now; macOS and Linux still need the CUPS path.
 - Only `http`, `https`, and `mailto` link targets are followed; `Launch` and
   remote-`GoTo` actions are ignored so a document cannot start a program.
 - Tabs are document sessions. The brand block returns to Home and is not a separate tab;
@@ -392,7 +399,7 @@ docs/                   Screenshots and architecture notes
 ## Roadmap
 
 - [x] PDF hyperlinks and internal link navigation
-- [ ] Native printing
+- [x] Native printing on Windows
 - [x] Per-document bookmarks
 - [x] Rotated pages (links, search highlights, text selection)
 - [x] Highlight, underline, strikethrough, and squiggly annotations, saved with "Save a copy"

@@ -6,7 +6,11 @@ namespace AirPdf.Core.Printing;
 
 /// <summary>One print job to run.</summary>
 /// <param name="FilePath">The PDF to print.</param>
-/// <param name="PrinterName">A queue from <see cref="WindowsPrinterCatalog"/>.</param>
+/// <param name="Ticket">
+/// The printer to open. From <see cref="WindowsPrintDialog"/> it carries the DEVMODE the reader
+/// chose, which is where paper size, orientation, duplex and copies live; a ticket built with
+/// <see cref="WindowsPrintTicket.ForPrinter"/> means "the printer's defaults".
+/// </param>
 /// <param name="Pages">Pages to print, 1-based.</param>
 /// <param name="ScaleMode">How pages that do not match the paper are scaled.</param>
 /// <param name="AutoRotate">Turn a page that fits the paper better sideways.</param>
@@ -16,19 +20,14 @@ namespace AirPdf.Core.Printing;
 /// snapshot step described on <see cref="PdfPrintService"/> and do not print yet.
 /// </param>
 /// <param name="Password">Password for an encrypted document that has already been unlocked.</param>
-/// <param name="OutputFile">
-/// Print to this file instead of the printer port. Only useful for the PDF and XPS writers,
-/// and it is what lets the integration test run unattended.
-/// </param>
 public sealed record PrintRequest(
     string FilePath,
-    string PrinterName,
+    WindowsPrintTicket Ticket,
     PrintPageRange Pages,
     PrintScaleMode ScaleMode = PrintScaleMode.ShrinkToFit,
     bool AutoRotate = true,
     bool RenderAnnotations = true,
-    string? Password = null,
-    string? OutputFile = null);
+    string? Password = null);
 
 /// <summary>What a finished job did.</summary>
 public sealed record PrintOutcome(string PrinterName, int PagesPrinted, int DocumentPageCount);
@@ -126,7 +125,7 @@ public sealed class PdfPrintService
             }
 
             job = WindowsPrintJob.Start(
-                WindowsPrintTicket.ForPrinter(request.PrinterName, request.OutputFile),
+                request.Ticket,
                 Path.GetFileNameWithoutExtension(request.FilePath));
 
             var printed = 0;
@@ -161,7 +160,7 @@ public sealed class PdfPrintService
             }
 
             job.Complete();
-            return new PrintOutcome(request.PrinterName, printed, documentPageCount);
+            return new PrintOutcome(request.Ticket.Device, printed, documentPageCount);
         }
         finally
         {
@@ -188,7 +187,8 @@ public sealed class PdfPrintService
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.FilePath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(request.PrinterName);
+        ArgumentNullException.ThrowIfNull(request.Ticket);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.Ticket.Device);
 
         if (!File.Exists(request.FilePath))
         {

@@ -375,9 +375,9 @@ own resolution. Both entry points are declared under `#if defined(_WIN32)` in pd
 header, so this layer is Windows-only by construction.
 
 ```
-PDF file ──► PdfiumDocument ──► FPDF_RenderPage(HDC) ──► EMF ──► driver ──► spooler
-                  ▲                      ▲
-            PdfNativeGate        PrintLayout (points ► device px)
+saved file ──► SaveCopy snapshot ──► PdfiumDocument ──► FPDF_RenderPage(HDC) ──► EMF ──► driver ──► spooler
+                                          ▲                      ▲
+                                    PdfNativeGate        PrintLayout (points ► device px)
 ```
 
 The pieces live in `AirPdf.Core/Printing`: `PrintPageRange` parses what the reader typed,
@@ -386,6 +386,15 @@ The pieces live in `AirPdf.Core/Printing`: `PrintPageRange` parses what the read
 sequence, and `PdfPrintService` runs the loop. `WindowsPrintDialog` wraps `PrintDlgExW` and
 hands back the DEVMODE, which is how paper size, duplex and copies reach the driver without
 the app understanding any of them.
+
+The document is snapshotted first, with `FPDF_SaveAsCopy` into a temporary file, and the job
+prints that copy rather than the path the reader opened. This is not an optimisation: markup
+that has not been saved exists only in the resident PDFium document, so printing the path
+would print an older document than the one on screen. The snapshot also lets the reader keep
+editing while pages spool, and it is deleted when the job ends. `MainWindowViewModel` owns
+that step, the progress line, the cancel button and the error dialog; `IPrintService` is the
+per-window seam that shows the dialog and hands the snapshot to the core job. Platforms
+without an implementation report `IsSupported == false`, which hides the toolbar button.
 
 Three rules matter more than the code:
 

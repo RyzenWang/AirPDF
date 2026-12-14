@@ -1,9 +1,26 @@
 # Printing
 
-Status: **spike only (M0)**. The Windows render-to-printer path, the page geometry and the
-spooler integration exist and are tested; there is no Print command in the UI yet, so the
-reader still behaves exactly as documented in `README.md`. This file records what was proved,
-how to run it, and what the next milestones are.
+Status: **Windows printing is in the app (M1)**. `Ctrl+P` and the toolbar button open the
+native dialog, the job prints a snapshot of the document, and the status bar carries progress
+and cancel. macOS and Linux still have no printing path, so their toolbar has no button.
+This file records what was proved, how it is wired, how to run the tests, and what is left.
+
+## How the app prints
+
+1. `MainWindowViewModel.PrintCommand` writes a snapshot of the open document with
+   `FPDF_SaveAsCopy`. It has to be a snapshot, not the file on disk: highlights and ink that
+   have not been saved yet exist only in the resident PDFium document, and printing the path
+   would print an older document than the one on screen.
+2. `IPrintService` (Windows implementation) shows `PrintDlgExW` owned by the window, so the
+   driver's own paper, orientation, duplex and copy settings come back in the DEVMODE.
+3. `PdfPrintService` opens the snapshot, places each page with `PrintLayout`, and draws it
+   into the printer's device context through PDFium's EMF mode. PDFium calls take the shared
+   gate one page at a time, so the reader keeps rendering while the job runs.
+4. Cancelling aborts the spooled document; the snapshot is deleted in a `finally`.
+
+The print service is per window, because it owns the dialog and the dialog needs that
+window's handle. MacOS and Linux get `UnsupportedPrintService`, which reports
+`IsSupported == false`; the command is disabled and the button hidden.
 
 ## Why a spike first
 
@@ -53,6 +70,8 @@ machine with the PDF writer installed.
 | `WindowsPrintDialog` | `AirPdf.Core/Printing` | `PrintDlgExW` wrapper; returns a ticket and page ranges |
 | `PdfPrintService` | `AirPdf.Core/Printing` | The job loop: open, place, draw, finish, cancel |
 | `PdfiumDocument.RenderToDeviceContext` | `AirPdf.Core/Pdfium` | `FPDF_SetPrintMode(EMF)` + `FPDF_RenderPage`, Windows-only |
+| `IPrintService` / `WindowsPrintService` | `AirPdf.App/Services` | Per-window seam: dialog owner, then the core job |
+| `MainWindowViewModel.PrintCommand` | `AirPdf.App/ViewModels` | Snapshot, progress, cancel, status and error reporting |
 
 Three rules hold the design together:
 
@@ -87,9 +106,16 @@ dotnet test tests/AirPdf.Core.Tests -c Release --filter "Category=Printing"
 | Never falls back to the default printer | `WindowsPrinterCatalog.TryResolve` does; the test does not, so it can never print on real paper by accident |
 
 What the test covers: page range honoured, output page count, a real portrait sheet at a
-plausible size, both pages the same size, ink on the page (not a blank sheet), cancellation
-before the first page leaving no file, and an unknown queue failing with
-`ERROR_INVALID_PRINTER_NAME`.
+plausible size, both pages the same size, ink on the page (not a blank sheet), the printed
+page matching the requested source page rather than a neighbour, cancellation before the first
+page leaving no file, and an unknown queue failing with `ERROR_INVALID_PRINTER_NAME`.
+
+The view-model side is covered in `AirPdf.App.Tests/PrintCommandTests`: the command is
+disabled without a document or without a print service, the snapshot exists when the service
+is called and is gone afterwards, a cancelled dialog changes nothing, a failure reaches the
+error dialog, and cancelling a running job says so. `EndToEndTests` presses `Ctrl+P` on a real
+window and asserts the command ran for the active tab, which is what catches a shortcut that
+never reaches the handler.
 
 Geometry is unit tested separately (`PrintLayoutTests`) with fake printers, including the
 quarter-turn case where a landscape page must end up on portrait paper without stretching.
@@ -114,10 +140,9 @@ publish with NativeAOT. Before the feature is announced:
    step 1. The package is full-trust, so it needs no new capability, but the dialog needs a
    real owner handle and that is the part worth proving.
 3. **NativeAOT.** `dotnet publish -c Release -r win-x64 -p:PublishAot=true` must stay free of
-   IL warnings and under the 90 MB budget. It does today (63.5 MB, no IL warnings), but the
-   trimmer removes the printing code until the UI calls it, so the check only becomes
-   meaningful for this feature once M1 wires up the command. Nothing in the path uses
-   reflection, so the risk is small; it is listed because it is cheap to repeat.
+   IL warnings and under the 90 MB budget. It was 63.5 MB with no IL warnings before the
+   command was wired in; now the print path is reachable from `MainWindowViewModel`, so the
+   check covers it for real.
 4. **Real hardware.** One page each on a PCL and a PostScript printer, a duplex job, and a
    document with a rotated page. `FPDF_SetPrintMode` also supports PostScript passthrough
    (`FPDF_PRINTMODE_POSTSCRIPT3_PASSTHROUGH`), which is worth trying if a PS driver renders
@@ -125,12 +150,11 @@ publish with NativeAOT. Before the feature is announced:
 
 ## Next milestones
 
-- **M1 — Windows 1.0.** Print command in the toolbar and on `Ctrl+P`, snapshot the document
-  with `FPDF_SaveAsCopy` before printing (so unsaved annotations print and the reader keeps
-  its own handle), progress and cancel in the status bar, errors in the existing message
-  dialog.
+- **M1 — Windows 1.0.** Done: print command in the toolbar and on `Ctrl+P`, snapshot written
+  with `FPDF_SaveAsCopy` before printing, progress and cancel in the status bar, errors in the
+  existing message dialog.
 - **M2 — paper options.** Page range input, scale mode, auto-rotate toggle, remembered
-  printer. The dialog already returns all of this; this milestone is the app-side UI.
+  printer and a preview. The dialog already returns the ranges; the rest is app-side UI.
 - **M3 — macOS and Linux.** A temporary PDF snapshot handed to CUPS (`lp -d …`), printer list
   from `lpstat`, and a small Avalonia dialog because those platforms have no dialog a desktop
   app can borrow. Linux is the one platform where nothing is built in.
