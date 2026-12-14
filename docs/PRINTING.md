@@ -140,9 +140,9 @@ publish with NativeAOT. Before the feature is announced:
    step 1. The package is full-trust, so it needs no new capability, but the dialog needs a
    real owner handle and that is the part worth proving.
 3. **NativeAOT.** `dotnet publish -c Release -r win-x64 -p:PublishAot=true` must stay free of
-   IL warnings and under the 90 MB budget. It was 63.5 MB with no IL warnings before the
-   command was wired in; now the print path is reachable from `MainWindowViewModel`, so the
-   check covers it for real.
+   IL warnings and under the 90 MB budget. With the command wired in it publishes at 63.6 MB
+   with no IL warnings, and the print path is reachable from `MainWindowViewModel`, so the
+   trimmer keeps it and the check covers it for real.
 4. **Real hardware.** One page each on a PCL and a PostScript printer, a duplex job, and a
    document with a rotated page. `FPDF_SetPrintMode` also supports PostScript passthrough
    (`FPDF_PRINTMODE_POSTSCRIPT3_PASSTHROUGH`), which is worth trying if a PS driver renders

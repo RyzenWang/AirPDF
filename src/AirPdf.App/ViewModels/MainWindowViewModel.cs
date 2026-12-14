@@ -5555,6 +5555,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         CancelSafely(_loadCancellation);
         CancelSafely(_searchCancellation);
         CancelSafely(_ocrCancellation);
+        // A print job holds a snapshot, not this window's document, so nothing else would stop
+        // it: without this, closing the tab would keep spooling pages in the background.
+        CancelSafely(_printCancellation);
         CancelSafely(_ocrModelDownloadCancellation);
         _ocrModelDownloadCancellation = null;
         CancelSafely(_detailsCancellation);

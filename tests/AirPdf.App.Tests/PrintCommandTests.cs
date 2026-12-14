@@ -174,6 +174,41 @@ public sealed class PrintCommandTests : IDisposable
         Assert.Empty(_dialogs.Errors);
     }
 
+    [AvaloniaFact]
+    public async Task DisposingTheTabAbortsARunningJob()
+    {
+        await _viewModel.OpenPathAsync(_documentPath);
+
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var observedCancellation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        _print.OnPrint = async (_, cancellationToken) =>
+        {
+            entered.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                observedCancellation.TrySetResult();
+                throw;
+            }
+
+            return null;
+        };
+
+        var running = _viewModel.PrintCommand.ExecuteAsync(null);
+        await entered.Task;
+
+        // Closing the tab must not leave pages spooling in the background: the job holds its
+        // own snapshot, so nothing else in the window would ever stop it.
+        _viewModel.Dispose();
+
+        await observedCancellation.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Record.ExceptionAsync(() => running);
+    }
+
     private MainWindowViewModel CreateViewModel(IPrintService print)
     {
         var documents = new PdfDocumentService();
