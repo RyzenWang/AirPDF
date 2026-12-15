@@ -4,7 +4,7 @@ All notable changes to AirPDF are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning once it reaches 1.0.
 
-## [0.9.5] - 2026-12-11
+## [Unreleased]
 
 ### Added
 
@@ -19,6 +19,17 @@ semantic versioning once it reaches 1.0.
   resolution. The status bar shows page progress and a cancel button, and cancelling aborts
   the spooled document instead of leaving it to print. macOS and Linux still have no printing
   path and therefore no toolbar button.
+
+### Fixed
+
+- Cancelling the "Save Print Output As" dialog that Microsoft Print to PDF shows for each job
+  no longer reports `StartDoc failed (Win32 error 1223)`. The driver's `ERROR_CANCELLED` is a
+  cancelled print, not a failure: the reader gets the quiet "Printing cancelled" status.
+
+## [0.9.5] - 2026-12-11
+
+### Added
+
 - Text recognition (OCR) for scanned PDFs. The toolbar OCR button runs the scope selected in
   its caret flyout: the whole document by default or the current page; the same two commands
   are in a new OCR submenu of the page right-click menu. Pages that already have a text layer
@@ -40,9 +51,6 @@ semantic versioning once it reaches 1.0.
 
 ### Fixed
 
-- Cancelling the "Save Print Output As" dialog that Microsoft Print to PDF shows for each job
-  no longer reports `StartDoc failed (Win32 error 1223)`. The driver's `ERROR_CANCELLED` is a
-  cancelled print, not a failure: the reader gets the quiet "Printing cancelled" status.
 - OCR selection rectangles now reach the first and last glyph on every line. CTC character
   boxes are slightly inset from the detector's line box, so a whole-line selection looked
   clipped at both ends, most visibly on short signature lines. The OCR text layer stretches
