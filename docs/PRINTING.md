@@ -1,10 +1,10 @@
 # Printing
 
-Status: **Windows printing is in the app (M1 + M2)**. `Ctrl+P` and the toolbar button open an
-in-app print dialog with printer, copies, orientation, page range, colour and a live preview;
-the native property sheet is one click away for paper size, duplex and driver options. The
-job prints a snapshot of the document, and the status bar carries progress and cancel. macOS
-and Linux still have no printing path, so their toolbar has no button.
+Status: **printing is in the app on Windows and Linux**. `Ctrl+P` and the toolbar button open
+an in-app print dialog with printer, copies, orientation, page range, colour and a live
+preview. On Windows the native property sheet is one click away for paper size, duplex and
+driver options; on Linux the snapshot goes to CUPS with `lp`. The job prints a snapshot of
+the document, and the status bar carries progress and cancel. macOS has no printing path yet.
 This file records what was proved, how it is wired, how to run the tests, and what is left.
 
 ## How the app prints
@@ -13,14 +13,16 @@ This file records what was proved, how it is wired, how to run the tests, and wh
    `FPDF_SaveAsCopy`. It has to be a snapshot, not the file on disk: highlights and ink that
    have not been saved yet exist only in the resident PDFium document, and printing the path
    would print an older document than the one on screen.
-2. `IPrintService` (Windows implementation) shows the in-app `PrintDialog`: printer list from
-   the spooler, copies, portrait/landscape, all pages or a typed range, colour, and a preview
-   rendered from the snapshot through the same `PdfDocumentService` the reader uses. The
-   dialog starts from the selected printer's own DEVMODE (`DocumentProperties`), edits
-   `dmCopies` / `dmOrientation` / `dmColor`, and lets the driver merge the result back
-   (`DM_IN_BUFFER | DM_OUT_BUFFER`) before it becomes the ticket.
-   「使用系统打印对话框…」 closes it and shows `PrintDlgExW`, which is still the only place
-   paper size, duplex and driver-specific options can be edited.
+2. `IPrintService` shows the in-app `PrintDialog`: printer list, copies, portrait/landscape,
+   all pages or a typed range, colour, and a preview rendered from the snapshot through the
+   same `PdfDocumentService` the reader uses. The dialog is platform-neutral; an
+   `IPrintDialogHost` (implemented by each print service) supplies the printer list, each
+   printer's defaults, and whether a native dialog exists. On Windows the host reads the
+   selected printer's DEVMODE (`DocumentProperties`), and the service turns the selection
+   back into a ticket by editing `dmCopies` / `dmOrientation` / `dmColor` and letting the
+   driver merge the result (`DM_IN_BUFFER | DM_OUT_BUFFER`). 「使用系统打印对话框…」 closes
+   the dialog and shows `PrintDlgExW`, which is still the only place paper size, duplex and
+   driver-specific options can be edited.
 3. `PdfPrintService` opens the snapshot, places each page with `PrintLayout`, and draws it
    into the printer's device context through PDFium's EMF mode. PDFium calls take the shared
    gate one page at a time, so the reader keeps rendering while the job runs.
@@ -32,8 +34,37 @@ output file inside `StartDoc`, and cancelling that dialog makes `StartDoc` retur
 so the reader gets the quiet "Printing cancelled" status instead of an error dialog.
 
 The print service is per window, because it owns the dialog and the dialog needs that
-window's handle. MacOS and Linux get `UnsupportedPrintService`, which reports
-`IsSupported == false`; the command is disabled and the button hidden.
+window's handle. macOS gets `UnsupportedPrintService`, which reports `IsSupported == false`;
+the command is disabled and the button hidden.
+
+## Linux (CUPS)
+
+`CupsPrintService` is the Linux `IPrintService` and the host for the same dialog. There is no
+page loop and no PDFium render: the snapshot already is a PDF, and CUPS's filter chain
+(`pdftopdf`, then the queue's driver) does the rest. The pieces live in
+`AirPdf.Core/Printing/Cups`: `CupsCommandLine` builds the arguments and reads the C-locale
+output, `CupsPrintClient` lists destinations (`lpstat -e`), finds the default (`lpstat -d`),
+submits (`lp`) and cancels (`cancel`), all through `IPrintProcessRunner`.
+
+What the Ubuntu 22.04 / CUPS 2.4.1 spike measured decided the mapping:
+
+- **page ranges work**: `-o page-ranges=2-3` was applied by `pdftopdf` before the driver, so
+  the CUPS-PDF output had exactly the requested pages. Always sent.
+- **copies do not**: `-n 3` and `-o copies=3` both produced 8 pages instead of 24 on
+  CUPS-PDF. So `CupsPrintService` submits the snapshot once per copy, and a cancellation
+  runs `cancel` on the jobs already queued.
+- **orientation and colour are requests**: `orientation-requested=4` and
+  `print-color-mode=monochrome` were carried in `argv` to the filters and ignored by
+  CUPS-PDF (the pdftocairo path even warned that it cannot convert to grayscale). A real
+  printer driver usually honours them, so the dialog still offers them, as best effort.
+- `lp` exits 1 with the reason on stderr for an unknown queue or missing file; an unknown
+  `-o` option is silently accepted. Errors become `PrintException` with `lp`'s message.
+- the snapshot can be deleted as soon as `lp` returns: the job already sits in the spool.
+- `LC_ALL=C` is set by the runner because a zh_CN locale translates `lp`/`lpstat` output.
+
+The "system print dialog" link is hidden on Linux (the host reports no native dialog). The
+toolbar button is shown only when `lp` and `lpstat` are on `PATH`; without `cups-client`
+the app behaves as it did before printing existed.
 
 ## Why a spike first
 
@@ -84,6 +115,9 @@ machine with the PDF writer installed.
 | `PdfPrintService` | `AirPdf.Core/Printing` | The job loop: open, place, draw, finish, cancel |
 | `PdfiumDocument.RenderToDeviceContext` | `AirPdf.Core/Pdfium` | `FPDF_SetPrintMode(EMF)` + `FPDF_RenderPage`, Windows-only |
 | `IPrintService` / `WindowsPrintService` | `AirPdf.App/Services` | Per-window seam: dialog owner, then the core job |
+| `CupsCommandLine` / `CupsPrintClient` | `AirPdf.Core/Printing/Cups` | `lpstat`/`lp`/`cancel` arguments, C-locale output parsing, process runner |
+| `CupsPrintService` | `AirPdf.App/Services` | Linux `IPrintService`: shared dialog, then one `lp` submission per copy |
+| `PrintDialog` + `IPrintDialogHost` | `AirPdf.App/Views`, `Services` | Shared dialog; the host supplies printers, defaults and whether a native dialog exists |
 | `MainWindowViewModel.PrintCommand` | `AirPdf.App/ViewModels` | Snapshot, progress, cancel, status and error reporting |
 
 Three rules hold the design together:
@@ -188,9 +222,14 @@ That is the whole ticket path `BuildTicket` uses.
   existing message dialog.
 - **M2 — paper options.** Page range input, scale mode, auto-rotate toggle, remembered
   printer and a preview. The dialog already returns the ranges; the rest is app-side UI.
-- **M3 — macOS and Linux.** A temporary PDF snapshot handed to CUPS (`lp -d …`), printer list
-  from `lpstat`, and a small Avalonia dialog because those platforms have no dialog a desktop
-  app can borrow. Linux is the one platform where nothing is built in.
+- **M3 — Linux.** Done: `CupsPrintService` shows the shared dialog and submits the snapshot
+  with `lp`; page ranges are applied by CUPS, copies are submitted one job each and cancel
+  goes through `cancel`. Orientation and colour are best-effort IPP attributes. The opt-in
+  `CupsIntegrationTests` (`AIRPDF_CUPS_TEST_PRINTER`) is the real-queue check.
+- **Next — macOS** and Linux polish. macOS is CUPS underneath too, but has no `lp` on the
+  default PATH assumptions or dialog we borrowed; `NSPrintOperation` or the CUPS path is a
+  separate piece of work. Paper size, duplex and a portal-provided native dialog on Linux
+  remain optional.
 
 Deliberately out of scope for M1: N-up, booklet, posters, print preview. If a preview is
 wanted later it can reuse the existing page renderer at paper aspect ratio.

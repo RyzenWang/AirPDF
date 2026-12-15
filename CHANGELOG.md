@@ -17,8 +17,15 @@ semantic versioning once it reaches 1.0.
   as they appear on screen, and the reader keeps scrolling while pages spool. Each page is
   drawn through PDFium's EMF device, so text and lines stay vector at the printer's
   resolution. The status bar shows page progress and a cancel button, and cancelling aborts
-  the spooled document instead of leaving it to print. macOS and Linux still have no printing
-  path and therefore no toolbar button.
+  the spooled document instead of leaving it to print.
+- Printing, on Linux. `Ctrl+P` opens the same print dialog with its live preview; the snapshot
+  is then handed to CUPS: queues come from `lpstat -e`, the page range is passed as
+  `page-ranges`, and copies are submitted one job each because `lp -n` was silently ignored by
+  the CUPS-PDF queue on the test machine. Cancelling runs `cancel` on the jobs already queued.
+  Orientation and colour go out as IPP attribute requests, which a real printer driver usually
+  honours and a pure PDF queue may not. The system-dialog link is hidden (there is no native
+  dialog to borrow). Needs `cups-client` (`lp` and `lpstat` on PATH); without it the toolbar
+  button stays hidden, exactly as on an unsupported platform. macOS still has no printing path.
 
 ### Fixed
 
