@@ -6,8 +6,8 @@ using Avalonia.Controls;
 namespace AirPdf.App.Services;
 
 /// <summary>
-/// Linux printing: the same in-app print dialog as Windows, then the snapshot handed to CUPS
-/// through <c>lp</c>.
+/// Linux and macOS printing: the same in-app print dialog as Windows, then the snapshot handed
+/// to CUPS through <c>lp</c>.
 /// </summary>
 /// <remarks>
 /// CUPS rasterises, so unlike the Windows side there is no page loop and no PDFium render: the
@@ -18,6 +18,9 @@ namespace AirPdf.App.Services;
 ///
 /// The dialog is the shared <see cref="PrintDialog"/>; this class is its host. There is no
 /// native dialog to fall back on, so the "system print dialog" link is hidden.
+///
+/// macOS is CUPS underneath too (Apple ships CUPS 2.3.4 with lp, lpstat and cancel), so there
+/// is no separate macOS implementation: only the platform gate differs.
 /// </remarks>
 public sealed class CupsPrintService : IPrintService, IPrintDialogHost
 {
@@ -40,8 +43,15 @@ public sealed class CupsPrintService : IPrintService, IPrintDialogHost
         _client = client;
     }
 
-    /// <summary>Linux, with the CUPS command-line client reachable on PATH.</summary>
-    public bool IsSupported => OperatingSystem.IsLinux() && _client.IsAvailable;
+    /// <summary>
+    /// The platforms whose print system is CUPS and which ship its command-line client. macOS
+    /// counts: it still ships lp / lpstat / cancel alongside CUPS. A Linux or macOS machine
+    /// without the CUPS client on PATH is treated as unsupported, and the button stays hidden.
+    /// </summary>
+    internal static bool IsCupsPlatform => OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
+
+    /// <summary>CUPS platform, with the CUPS command-line client reachable on PATH.</summary>
+    public bool IsSupported => IsCupsPlatform && _client.IsAvailable;
 
     public bool SupportsSystemPrintDialog => false;
 
@@ -63,9 +73,9 @@ public sealed class CupsPrintService : IPrintService, IPrintDialogHost
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (!OperatingSystem.IsLinux())
+        if (!IsCupsPlatform)
         {
-            throw new PlatformNotSupportedException("The CUPS print service runs on Linux.");
+            throw new PlatformNotSupportedException("The CUPS print service runs on Linux and macOS.");
         }
 
         var owner = _ownerProvider();

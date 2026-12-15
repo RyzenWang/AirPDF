@@ -25,7 +25,12 @@ semantic versioning once it reaches 1.0.
   Orientation and colour go out as IPP attribute requests, which a real printer driver usually
   honours and a pure PDF queue may not. The system-dialog link is hidden (there is no native
   dialog to borrow). Needs `cups-client` (`lp` and `lpstat` on PATH); without it the toolbar
-  button stays hidden, exactly as on an unsupported platform. macOS still has no printing path.
+  button stays hidden, exactly as on an unsupported platform.
+- Printing, on macOS. macOS is CUPS underneath too (Apple ships CUPS with `lp`, `lpstat` and
+  `cancel`), so it uses the same CUPS service, the same dialog and the same mapping as Linux:
+  queues from `lpstat -e`, page ranges as `page-ranges`, one submission per copy, cancel
+  through `cancel`. The `.app` is not sandboxed, so starting `/usr/bin/lp` is allowed; the
+  button hides when CUPS's command-line tools are missing. No native print panel yet.
 
 ### Fixed
 

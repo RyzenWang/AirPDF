@@ -11,9 +11,9 @@ namespace AirPdf.App.Services;
 public sealed record PrintJobRequest(string SnapshotPath, string DocumentName, int PageCount);
 
 /// <summary>
-/// Prints a snapshot. The Windows implementation shows the native print dialog and then runs
-/// the GDI job; platforms without an implementation report <see cref="IsSupported"/> false so
-/// the reader never sees a command that cannot work.
+/// Prints a snapshot. Windows runs the GDI job; Linux and macOS hand the snapshot to CUPS
+/// through <c>lp</c>. Platforms without an implementation report <see cref="IsSupported"/>
+/// false so the reader never sees a command that cannot work.
 /// </summary>
 public interface IPrintService
 {
@@ -28,7 +28,7 @@ public interface IPrintService
         CancellationToken cancellationToken);
 }
 
-/// <summary>Placeholder for platforms that have no print implementation yet (macOS).</summary>
+/// <summary>Placeholder for platforms that have no print implementation.</summary>
 public sealed class UnsupportedPrintService : IPrintService
 {
     public static UnsupportedPrintService Instance { get; } = new();
@@ -58,7 +58,7 @@ public static class PrintServiceFactory
             return new WindowsPrintService(ownerProvider, localization);
         }
 
-        if (OperatingSystem.IsLinux())
+        if (CupsPrintService.IsCupsPlatform)
         {
             // IsSupported stays false when CUPS's command-line client is not on PATH, so the
             // toolbar button hides exactly as it does on an unsupported platform.
