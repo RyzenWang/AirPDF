@@ -130,12 +130,6 @@ publish with NativeAOT. Before the feature is announced:
    `Microsoft Print to PDF` once. On Windows 11 22H2+ the dialog is the out-of-process
    "unified" one; its preview pane says it cannot be filled by a Win32 app. That is Windows
    behaviour, not a defect here.
-
-   The dialog is the one part with no automated coverage. `PD_RETURNDEFAULT` is documented as
-   a way to query the default printer without UI, but on the development machine it returns
-   `ERROR_INVALID_HANDLE` (`0x80070006`) from both an STA and an MTA thread with the correct
-   136-byte `PRINTDLGEX`, so the wrapper has never actually been driven. Expect the first
-   manual run to need a fix in `BuildTicket` or in the flag set.
 2. **Packaged build.** Install the MSIX produced by `packaging/msix/Build-Msix.ps1` and repeat
    step 1. The package is full-trust, so it needs no new capability, but the dialog needs a
    real owner handle and that is the part worth proving.
@@ -147,6 +141,31 @@ publish with NativeAOT. Before the feature is announced:
    document with a rotated page. `FPDF_SetPrintMode` also supports PostScript passthrough
    (`FPDF_PRINTMODE_POSTSCRIPT3_PASSTHROUGH`), which is worth trying if a PS driver renders
    text badly as EMF.
+
+## What the dialog actually demands
+
+The first build that reached a real user died in `PrintDlgEx` with
+`E_INVALIDARG` (`0x80070057`) before any window appeared. A throwaway probe that calls
+`PrintDlgExW` with the same block, auto-clicks the property sheet and reads the result back
+found three things worth writing down:
+
+- **`nStartPage` must be `START_PAGE_GENERAL` (`0xFFFFFFFF`).** It is not "the first page":
+  it indexes the application-supplied property pages in `lphPropertyPages`, and the print
+  dialog adds none. Left at 0 — the struct's default — PrintDlgEx rejects the whole call.
+  `CreateDialog` is internal so `WindowsPrintDialogTests` can assert the field stays set.
+- **`hDevNames` and `hDevMode` are HGLOBAL handles, not pointers.** They must go through
+  `GlobalLock` before reading; the handle and the locked pointer differ (measured:
+  `0x226EA7F00C8` vs `0x226E8CDF130`). Reading through the handle faults or reads garbage.
+  The lock is released with `GlobalUnlock`; the blocks themselves are still freed with
+  `GlobalFree` after the ticket has copied what it needs.
+- **`hwndOwner` cannot be NULL.** With a zero owner PrintDlgEx answers `E_HANDLE`
+  (`0x80070006`); with a valid window it gets as far as the validation above. A hidden
+  top-level window created on the calling thread is enough.
+
+The probe also clicked Print and checked what came back: `S_OK`, action `PD_RESULT_PRINT`,
+a driver/device pair parsed from the locked DEVNAMES (`winspool`), a DEVMODE block of
+`dmSize` 220 plus 1044 bytes of driver data, and an HDC reporting 4960 × 7015 px at 600 dpi.
+That is the whole ticket path `BuildTicket` uses.
 
 ## Next milestones
 

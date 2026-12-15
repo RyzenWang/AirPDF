@@ -38,6 +38,9 @@ public static class WindowsPrintDialog
 
     private const uint CoInitApartmentThreaded = 0x2;
 
+    /// <summary><c>START_PAGE_GENERAL</c>: open on the General page.</summary>
+    internal const uint StartPageGeneral = 0xFFFFFFFF;
+
     /// <summary>
     /// Shows the dialog owned by <paramref name="ownerWindow"/>. Returns null when the reader
     /// cancelled.
@@ -76,19 +79,7 @@ public static class WindowsPrintDialog
                 Marshal.StructureToPtr(range, IntPtr.Add(rangeBuffer, index * Marshal.SizeOf<PrintPageRange32>()), false);
             }
 
-            var dialog = new PrintDlgEx
-            {
-                Size = Marshal.SizeOf<PrintDlgEx>(),
-                Owner = ownerWindow,
-                Flags = PdReturnDc | PdUseDevModeCopiesAndCollate | PdNoSelection |
-                        PdNoCurrentPage | PdDisablePrintToFile,
-                PageRangeCount = (uint)runs.Count,
-                MaxPageRanges = (uint)maxRanges,
-                PageRanges = rangeBuffer,
-                MinPage = 1,
-                MaxPage = (uint)pageCount,
-                Copies = 1
-            };
+            var dialog = CreateDialog(ownerWindow, pageCount, runs.Count, maxRanges, rangeBuffer);
 
             var hr = PrintDlgExW(ref dialog);
 
@@ -124,6 +115,37 @@ public static class WindowsPrintDialog
         }
     }
 
+    /// <summary>
+    /// Fills in the PRINTDLGEX block. Internal so a test can read the fields back: see
+    /// <see cref="StartPageGeneral"/> for why that particular field is not allowed to be zero.
+    /// </summary>
+    internal static PrintDlgEx CreateDialog(
+        IntPtr ownerWindow,
+        int pageCount,
+        int runCount,
+        int maxRanges,
+        IntPtr rangeBuffer) =>
+        new()
+        {
+            Size = Marshal.SizeOf<PrintDlgEx>(),
+            Owner = ownerWindow,
+            Flags = PdReturnDc | PdUseDevModeCopiesAndCollate | PdNoSelection |
+                    PdNoCurrentPage | PdDisablePrintToFile,
+            PageRangeCount = (uint)runCount,
+            MaxPageRanges = (uint)maxRanges,
+            PageRanges = rangeBuffer,
+            MinPage = 1,
+            MaxPage = (uint)pageCount,
+            Copies = 1,
+
+            // START_PAGE_GENERAL, not 0. nStartPage is either START_PAGE_GENERAL or a zero-based
+            // index into the app-supplied property pages in lphPropertyPages — and this dialog
+            // adds none. Left at its default of 0, PrintDlgEx returned E_INVALIDARG
+            // (0x80070057) without ever showing a window. That was the first defect a real
+            // click through the dialog found.
+            StartPage = StartPageGeneral
+        };
+
     private static WindowsPrintTicket BuildTicket(PrintDlgEx dialog)
     {
         var driver = string.Empty;
@@ -132,15 +154,29 @@ public static class WindowsPrintDialog
 
         if (dialog.DevNames != IntPtr.Zero)
         {
-            // DEVNAMES holds byte offsets into the block, in characters, followed by the
-            // driver, device and port strings.
-            var driverOffset = (ushort)Marshal.ReadInt16(dialog.DevNames, 0);
-            var deviceOffset = (ushort)Marshal.ReadInt16(dialog.DevNames, 2);
-            var portOffset = (ushort)Marshal.ReadInt16(dialog.DevNames, 4);
+            // The dialog returns an HGLOBAL, not a pointer: GlobalLock is what turns the handle
+            // into something readable. The two values are not the same (measured), and reading
+            // through the handle itself either faults or reads garbage.
+            var names = GlobalLock(dialog.DevNames);
+            try
+            {
+                if (names != IntPtr.Zero)
+                {
+                    // DEVNAMES holds character offsets into the block, followed by the driver,
+                    // device and port strings.
+                    var driverOffset = (ushort)Marshal.ReadInt16(names, 0);
+                    var deviceOffset = (ushort)Marshal.ReadInt16(names, 2);
+                    var portOffset = (ushort)Marshal.ReadInt16(names, 4);
 
-            driver = ReadWideString(dialog.DevNames, driverOffset);
-            device = ReadWideString(dialog.DevNames, deviceOffset);
-            port = ReadWideString(dialog.DevNames, portOffset);
+                    driver = ReadWideString(names, driverOffset);
+                    device = ReadWideString(names, deviceOffset);
+                    port = ReadWideString(names, portOffset);
+                }
+            }
+            finally
+            {
+                _ = GlobalUnlock(dialog.DevNames);
+            }
         }
 
         if (device.Length == 0)
@@ -206,24 +242,38 @@ public static class WindowsPrintDialog
             return null;
         }
 
-        // DM: dmDeviceName[32] is 64 bytes, then dmSpecVersion, dmDriverVersion, then dmSize.
-        var size = Marshal.ReadInt16(devMode, 68);
-        var extra = Marshal.ReadInt16(devMode, 70);
-        var total = size + extra;
-
-        if (total <= 0)
-        {
-            total = (int)GlobalSize(devMode).ToUInt64();
-        }
-
-        if (total <= 0)
+        // An HGLOBAL, like DEVNAMES: lock it before reading.
+        var block = GlobalLock(devMode);
+        if (block == IntPtr.Zero)
         {
             return null;
         }
 
-        var bytes = new byte[total];
-        Marshal.Copy(devMode, bytes, 0, total);
-        return bytes;
+        try
+        {
+            // DM: dmDeviceName[32] is 64 bytes, then dmSpecVersion, dmDriverVersion, then dmSize.
+            var size = Marshal.ReadInt16(block, 68);
+            var extra = Marshal.ReadInt16(block, 70);
+            var total = size + extra;
+
+            if (total <= 0)
+            {
+                total = (int)GlobalSize(devMode).ToUInt64();
+            }
+
+            if (total <= 0)
+            {
+                return null;
+            }
+
+            var bytes = new byte[total];
+            Marshal.Copy(block, bytes, 0, total);
+            return bytes;
+        }
+        finally
+        {
+            _ = GlobalUnlock(devMode);
+        }
     }
 
     private static void FreeDialogHandles(PrintDlgEx dialog)
@@ -285,14 +335,14 @@ public static class WindowsPrintDialog
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct PrintPageRange32
+    internal struct PrintPageRange32
     {
         public uint FromPage;
         public uint ToPage;
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct PrintDlgEx
+    internal struct PrintDlgEx
     {
         public int Size;
         public IntPtr Owner;
@@ -327,6 +377,13 @@ public static class WindowsPrintDialog
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr GlobalFree(IntPtr memory);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr GlobalLock(IntPtr memory);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GlobalUnlock(IntPtr memory);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern UIntPtr GlobalSize(IntPtr memory);
