@@ -49,11 +49,13 @@ public sealed class UnsupportedPrintService : IPrintService
 /// </summary>
 public static class PrintServiceFactory
 {
-    public static IPrintService Create(Func<Avalonia.Controls.Window?> ownerProvider)
+    public static IPrintService Create(
+        Func<Avalonia.Controls.Window?> ownerProvider,
+        LocalizationService localization)
     {
         if (OperatingSystem.IsWindows())
         {
-            return new WindowsPrintService(ownerProvider);
+            return new WindowsPrintService(ownerProvider, localization);
         }
 
         return UnsupportedPrintService.Instance;

@@ -22,6 +22,9 @@ public sealed class WindowsPrintJob : IDisposable
     private const int LogPixelsX = 88;
     private const int LogPixelsY = 90;
 
+    /// <summary><c>ERROR_CANCELLED</c>: the user closed a prompt the driver showed.</summary>
+    private const int ErrorCancelled = 1223;
+
     private readonly IntPtr _devMode;
     private bool _documentStarted;
     private bool _pageStarted;
@@ -59,6 +62,23 @@ public sealed class WindowsPrintJob : IDisposable
     /// <summary>Height of the printable area in device pixels (inside the hardware margins).</summary>
     public int PrintableHeightPx { get; }
 
+    /// <summary>
+    /// Turns a failed GDI call into the exception the caller should see.
+    /// </summary>
+    /// <remarks>
+    /// <c>ERROR_CANCELLED</c> is not a failure. Microsoft Print to PDF, and drivers that use a
+    /// "print to file" port, show their own "Save Print Output As" dialog inside <c>StartDoc</c>;
+    /// closing that dialog makes <c>StartDoc</c> return 0 and sets this error. Reporting it as
+    /// a print failure put an error dialog on top of a reader who simply changed their mind.
+    /// </remarks>
+    internal static Exception Failure(string operation, int error) =>
+        error == ErrorCancelled
+            ? new OperationCanceledException($"{operation} was cancelled in the printer's dialog.")
+            : new PrintException(operation, error);
+
+    private static Exception Failure(string operation) =>
+        Failure(operation, Marshal.GetLastWin32Error());
+
     /// <summary>Opens the printer and starts a document named <paramref name="documentName"/>.</summary>
     public static WindowsPrintJob Start(WindowsPrintTicket ticket, string documentName)
     {
@@ -88,7 +108,7 @@ public sealed class WindowsPrintJob : IDisposable
                 Marshal.FreeHGlobal(devMode);
             }
 
-            throw new PrintException("CreateDC", error);
+            throw Failure("CreateDC", error);
         }
 
         WindowsPrintJob? job = null;
@@ -139,7 +159,7 @@ public sealed class WindowsPrintJob : IDisposable
         {
             if (dc == IntPtr.Zero)
             {
-                throw new PrintException("CreateDC", Marshal.GetLastWin32Error());
+            throw Failure("CreateDC");
             }
 
             var dpiX = GetDeviceCaps(dc, LogPixelsX);
@@ -190,7 +210,7 @@ public sealed class WindowsPrintJob : IDisposable
 
         if (StartPage(DeviceContext) <= 0)
         {
-            throw new PrintException("StartPage", Marshal.GetLastWin32Error());
+            throw Failure("StartPage");
         }
 
         _pageStarted = true;
@@ -216,7 +236,7 @@ public sealed class WindowsPrintJob : IDisposable
         if (EndPage(DeviceContext) <= 0)
         {
             _pageStarted = false;
-            throw new PrintException("EndPage", Marshal.GetLastWin32Error());
+            throw Failure("EndPage");
         }
 
         _pageStarted = false;
@@ -239,7 +259,7 @@ public sealed class WindowsPrintJob : IDisposable
             _documentStarted = false;
             if (EndDoc(DeviceContext) <= 0)
             {
-                throw new PrintException("EndDoc", Marshal.GetLastWin32Error());
+                throw Failure("EndDoc");
             }
         }
 
@@ -296,7 +316,7 @@ public sealed class WindowsPrintJob : IDisposable
 
         if (StartDoc(DeviceContext, ref info) <= 0)
         {
-            throw new PrintException("StartDoc", Marshal.GetLastWin32Error());
+            throw Failure("StartDoc");
         }
 
         _documentStarted = true;

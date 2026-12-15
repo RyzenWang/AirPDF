@@ -102,7 +102,7 @@ public partial class MainWindow : Window
         _services = services;
         _windows = windows;
         _dialogs = dialogs ?? new DialogService(() => this, services.Localization);
-        _printService = printService ?? PrintServiceFactory.Create(() => this);
+        _printService = printService ?? PrintServiceFactory.Create(() => this, services.Localization);
         _settingsService = services.SettingsService;
         var settings = services.Settings;
 

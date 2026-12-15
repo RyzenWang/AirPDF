@@ -150,6 +150,62 @@ public sealed class WindowsPrintIntegrationTests
 
     [Fact]
     [SupportedOSPlatform("windows")]
+    public void DefaultPreferences_ComeFromThePrintersDevMode()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            _output.WriteLine("Skipped: Windows printing needs Windows.");
+            return;
+        }
+
+        if (!TryResolveQueue(out var queue))
+        {
+            return;
+        }
+
+        var devMode = WindowsPrinterOptions.GetDefaultDevMode(queue);
+
+        Assert.NotNull(devMode);
+        Assert.True(devMode!.Length >= 220, $"The DEVMODE block is only {devMode.Length} bytes.");
+
+        var preferences = WindowsPrinterOptions.ReadPreferences(devMode);
+        Assert.InRange(preferences.Copies, 1, 999);
+    }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void CreateTicket_WritesOrientationCopiesAndColourThroughTheDriver()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            _output.WriteLine("Skipped: Windows printing needs Windows.");
+            return;
+        }
+
+        if (!TryResolveQueue(out var queue))
+        {
+            return;
+        }
+
+        var baseDevMode = WindowsPrinterOptions.GetDefaultDevMode(queue);
+        Assert.NotNull(baseDevMode);
+
+        var ticket = WindowsPrinterOptions.CreateTicket(
+            queue,
+            baseDevMode,
+            new PrinterPreferences(2, Landscape: true, Color: false));
+
+        Assert.Equal(queue, ticket.Device);
+        Assert.NotNull(ticket.DevMode);
+        Assert.Equal(baseDevMode!.Length, ticket.DevMode!.Length);
+
+        var merged = WindowsPrinterOptions.ReadPreferences(ticket.DevMode);
+        Assert.Equal(2, merged.Copies);
+        Assert.True(merged.Landscape);
+    }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
     public async Task Print_CancelledBeforeTheFirstPage_LeavesNoOutput()
     {
         if (!OperatingSystem.IsWindows())

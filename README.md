@@ -97,11 +97,12 @@ share the top row. macOS and Linux keep their native window frame and the tab ba
 - **Remembers your zoom** too — fit width, fit page, or an exact factor, per
   document.
 - **Zoom** with fit width, fit page, actual size, presets, and `Ctrl` + wheel.
-- **Printing (Windows)** — `Ctrl+P` or the toolbar button opens the Windows print dialog, so
-  paper size, orientation, duplex and copies are whatever the driver knows. The job prints a
-  snapshot of the document, which means unsaved highlights and ink reach the paper too, and
-  the reader keeps scrolling while the job spools. Page progress and a cancel button live in
-  the status bar.
+- **Printing (Windows)** — `Ctrl+P` or the toolbar button opens a print dialog with a live
+  preview: printer, copies, portrait or landscape, all pages or a typed range, and colour.
+  「Use the system print dialog…」 opens the native property sheet for paper size, duplex and
+  other driver settings. The job prints a snapshot of the document, which means unsaved
+  highlights and ink reach the paper too, and the reader keeps scrolling while the job spools.
+  Page progress and a cancel button live in the status bar.
 - **Password-protected PDFs** with a proper unlock prompt.
 - **Light, dark, and high-contrast themes**, following the system on first launch.
 - **Status bar** with the page position and a reading-progress percentage.

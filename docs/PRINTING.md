@@ -1,8 +1,10 @@
 # Printing
 
-Status: **Windows printing is in the app (M1)**. `Ctrl+P` and the toolbar button open the
-native dialog, the job prints a snapshot of the document, and the status bar carries progress
-and cancel. macOS and Linux still have no printing path, so their toolbar has no button.
+Status: **Windows printing is in the app (M1 + M2)**. `Ctrl+P` and the toolbar button open an
+in-app print dialog with printer, copies, orientation, page range, colour and a live preview;
+the native property sheet is one click away for paper size, duplex and driver options. The
+job prints a snapshot of the document, and the status bar carries progress and cancel. macOS
+and Linux still have no printing path, so their toolbar has no button.
 This file records what was proved, how it is wired, how to run the tests, and what is left.
 
 ## How the app prints
@@ -11,12 +13,23 @@ This file records what was proved, how it is wired, how to run the tests, and wh
    `FPDF_SaveAsCopy`. It has to be a snapshot, not the file on disk: highlights and ink that
    have not been saved yet exist only in the resident PDFium document, and printing the path
    would print an older document than the one on screen.
-2. `IPrintService` (Windows implementation) shows `PrintDlgExW` owned by the window, so the
-   driver's own paper, orientation, duplex and copy settings come back in the DEVMODE.
+2. `IPrintService` (Windows implementation) shows the in-app `PrintDialog`: printer list from
+   the spooler, copies, portrait/landscape, all pages or a typed range, colour, and a preview
+   rendered from the snapshot through the same `PdfDocumentService` the reader uses. The
+   dialog starts from the selected printer's own DEVMODE (`DocumentProperties`), edits
+   `dmCopies` / `dmOrientation` / `dmColor`, and lets the driver merge the result back
+   (`DM_IN_BUFFER | DM_OUT_BUFFER`) before it becomes the ticket.
+   「使用系统打印对话框…」 closes it and shows `PrintDlgExW`, which is still the only place
+   paper size, duplex and driver-specific options can be edited.
 3. `PdfPrintService` opens the snapshot, places each page with `PrintLayout`, and draws it
    into the printer's device context through PDFium's EMF mode. PDFium calls take the shared
    gate one page at a time, so the reader keeps rendering while the job runs.
 4. Cancelling aborts the spooled document; the snapshot is deleted in a `finally`.
+
+Closing a driver prompt is a cancellation, not a failure: Microsoft Print to PDF asks for an
+output file inside `StartDoc`, and cancelling that dialog makes `StartDoc` return 0 with
+`ERROR_CANCELLED` (1223). `WindowsPrintJob.Failure` maps that to `OperationCanceledException`,
+so the reader gets the quiet "Printing cancelled" status instead of an error dialog.
 
 The print service is per window, because it owns the dialog and the dialog needs that
 window's handle. MacOS and Linux get `UnsupportedPrintService`, which reports
@@ -125,11 +138,12 @@ quarter-turn case where a landscape page must end up on portrait paper without s
 The tests cannot press a button in a modal dialog, cross a process boundary into MSIX, or
 publish with NativeAOT. Before the feature is announced:
 
-1. **Dialog.** Run the app, open a document, and confirm `WindowsPrintDialog.Show` returns a
-   ticket: pick a printer, change orientation and copies, cancel once, print to
-   `Microsoft Print to PDF` once. On Windows 11 22H2+ the dialog is the out-of-process
-   "unified" one; its preview pane says it cannot be filled by a Win32 app. That is Windows
-   behaviour, not a defect here.
+1. **Dialog.** The in-app dialog has been driven on Windows 10: opened, preview rendered,
+   Print clicked, and the driver's "Save Print Output As" cancelled — which now leaves no
+   error. Still worth a pass on Windows 11 and with a device: change orientation and copies,
+   type a page range, and check the output follows. 「使用系统打印对话框…」 opens the native
+   property sheet; on Windows 11 22H2+ that is the out-of-process "unified" dialog whose
+   preview pane says it cannot be filled by a Win32 app — Windows behaviour, not a defect.
 2. **Packaged build.** Install the MSIX produced by `packaging/msix/Build-Msix.ps1` and repeat
    step 1. The package is full-trust, so it needs no new capability, but the dialog needs a
    real owner handle and that is the part worth proving.

@@ -1,24 +1,34 @@
 using System.Runtime.Versioning;
+using AirPdf.App.Views;
 using AirPdf.Core.Printing;
 using Avalonia.Controls;
 
 namespace AirPdf.App.Services;
 
 /// <summary>
-/// The Windows print service: native print dialog, then PDFium's EMF device through the
+/// The Windows print service: the in-app print dialog, then PDFium's EMF device through the
 /// spooler.
 /// </summary>
 /// <remarks>
-/// The dialog is shown on the calling thread, which is the UI thread: it needs a real owner
-/// window handle and an STA COM apartment, both of which only the window can provide. The job
-/// itself runs on a worker thread inside <see cref="PdfPrintService"/>.
+/// The dialog is shown on the calling thread, which is the UI thread: it is an Avalonia window
+/// owned by the reader's window. The job itself runs on a worker thread inside
+/// <see cref="PdfPrintService"/>.
+///
+/// The dialog's link to the system dialog is not a fallback for failure: the native property
+/// sheet is still the only place paper size, duplex and driver-specific options can be edited,
+/// so it stays one click away.
 /// </remarks>
 [SupportedOSPlatform("windows")]
 public sealed class WindowsPrintService : IPrintService
 {
     private readonly Func<Window?> _ownerProvider;
+    private readonly LocalizationService _localization;
 
-    public WindowsPrintService(Func<Window?> ownerProvider) => _ownerProvider = ownerProvider;
+    public WindowsPrintService(Func<Window?> ownerProvider, LocalizationService localization)
+    {
+        _ownerProvider = ownerProvider;
+        _localization = localization;
+    }
 
     public bool IsSupported => OperatingSystem.IsWindows();
 
@@ -34,8 +44,30 @@ public sealed class WindowsPrintService : IPrintService
             throw new PlatformNotSupportedException("Windows printing needs Windows.");
         }
 
-        var handle = _ownerProvider()?.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-        var selection = WindowsPrintDialog.Show(handle, request.PageCount);
+        var owner = _ownerProvider();
+        if (owner is null)
+        {
+            return null;
+        }
+
+        var dialog = new PrintDialog(request, _localization);
+        var result = await dialog.ShowDialog<PrintDialogResult?>(owner).ConfigureAwait(true);
+        if (result is null)
+        {
+            return null;
+        }
+
+        WindowsPrintSelection? selection;
+        if (result.UseSystemDialog)
+        {
+            var handle = owner.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            selection = WindowsPrintDialog.Show(handle, request.PageCount);
+        }
+        else
+        {
+            selection = result.Selection;
+        }
+
         if (selection is null)
         {
             return null;
