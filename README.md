@@ -37,8 +37,8 @@ small .NET application with a hand-built Avalonia interface.
 > [GitHub Releases](https://github.com/RyzenWang/AirPDF/releases/latest); macOS and Linux
 > ship as portable archives. The Store listing can trail the GitHub release. Highlights,
 > underlines, strikethrough, squiggly underlines, ink, notes, bookmarks, tabs, a custom
-> Windows titlebar, undo/redo, saving, and printing on Windows and Linux are in; macOS still
-> needs the printing path. See the [roadmap](#roadmap).
+> Windows titlebar, undo/redo, saving, and printing on Windows, Linux and macOS are in. See the
+> [roadmap](#roadmap).
 
 ---
 
@@ -102,10 +102,10 @@ character in the document.
 - **Remembers your zoom** too — fit width, fit page, or an exact factor, per
   document.
 - **Zoom** with fit width, fit page, actual size, presets, and `Ctrl` + wheel.
-- **Printing (Windows, Linux)** — `Ctrl+P` or the toolbar button opens a print dialog with a
+- **Printing (Windows, Linux, macOS)** — `Ctrl+P` or the toolbar button opens a print dialog with a
   live preview: printer, copies, portrait or landscape, all pages or a typed range, and colour.
   On Windows, 「Use the system print dialog…」 opens the native property sheet for paper size,
-  duplex and other driver settings; on Linux the snapshot goes to CUPS with `lp`. The job
+  duplex and other driver settings; on Linux and macOS the snapshot goes to CUPS with `lp`. The job
   prints a snapshot of the document, which means unsaved highlights and ink reach the paper
   too, and the reader keeps scrolling while the job spools. Page progress and a cancel button
   live in the status bar.
@@ -301,7 +301,7 @@ gh workflow run signing-check.yml --repo RyzenWang/AirPDF
 | `Ctrl+T` / `Cmd+T` | Open a new tab |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab |
 | `Ctrl+F` / `Cmd+F` | Find in document |
-| `Ctrl+P` / `Cmd+P` | Print (Windows, Linux) |
+| `Ctrl+P` / `Cmd+P` | Print (Windows, Linux, macOS) |
 | `Ctrl+D` / `Cmd+D` | Add a bookmark at the current position |
 | `Ctrl+Shift+H` / `Cmd+Shift+H` | Highlight the selected text |
 | `Ctrl+Shift+K` / `Cmd+Shift+K` | Turn drawing on or off (freehand ink) |
@@ -386,9 +386,8 @@ docs/                   Screenshots and architecture notes
 ## Limitations
 
 - No form filling or PDF text editing.
-- Printing works on Windows and Linux (the Linux side needs CUPS's `lp` and `lpstat`, and the
-  queue's driver decides whether orientation and colour are honoured); macOS has no printing
-  path yet.
+- Printing works on Windows, Linux and macOS (the Unix side needs CUPS's `lp` and `lpstat`, and
+  the queue's driver decides whether orientation and colour are honoured).
 - Only `http`, `https`, and `mailto` link targets are followed; `Launch` and
   remote-`GoTo` actions are ignored so a document cannot start a program.
 - Tabs are document sessions. The brand block returns to Home and is not a separate tab;
@@ -408,7 +407,7 @@ docs/                   Screenshots and architecture notes
 ## Roadmap
 
 - [x] PDF hyperlinks and internal link navigation
-- [x] Native printing on Windows and Linux
+- [x] Native printing on Windows, Linux and macOS
 - [x] Per-document bookmarks
 - [x] Rotated pages (links, search highlights, text selection)
 - [x] Highlight, underline, strikethrough, and squiggly annotations, saved with "Save a copy"

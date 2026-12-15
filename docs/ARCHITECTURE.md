@@ -415,13 +415,15 @@ The Windows integration test prints to `Microsoft Print to PDF` and inspects the
 driver wrote, so it needs no hardware and runs in CI. See `docs/PRINTING.md` for what the
 spike measured, how to run it, and what still needs a human.
 
-On Linux the dialog is the same XAML; an `IPrintDialogHost` supplies the printer list
+On Linux and macOS the dialog is the same XAML; an `IPrintDialogHost` supplies the printer list
 (`lpstat -e`), the defaults and whether a native dialog exists (it does not). The snapshot is
 handed to CUPS with `lp`, so there is no page loop and no PDFium render: `CupsPrintService`
 submits it once per copy (CUPS-PDF ignored `lp -n`), passes `page-ranges`, sends orientation
 and colour as best-effort IPP attributes, and cancels through `cancel`. The tools run through
 `IPrintProcessRunner` with `LC_ALL=C` and an argument list, never a shell. `IsSupported` is
-Linux plus `lp` and `lpstat` on PATH; without them the toolbar button stays hidden.
+Linux or macOS plus `lp` and `lpstat` on PATH; without them the toolbar button stays hidden.
+macOS shares this path because it is CUPS underneath too and ships the same tools; only the
+platform gate differs.
 
 ## Windows and shared state
 
