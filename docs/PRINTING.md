@@ -20,7 +20,7 @@ what was proved, how it is wired, how to run the tests, and what is left.
    printer's defaults, and whether a native dialog exists. On Windows the host reads the
    selected printer's DEVMODE (`DocumentProperties`), and the service turns the selection
    back into a ticket by editing `dmCopies` / `dmOrientation` / `dmColor` and letting the
-   driver merge the result (`DM_IN_BUFFER | DM_OUT_BUFFER`). 「使用系统打印对话框…」 closes
+   driver merge the result (`DM_IN_BUFFER | DM_OUT_BUFFER`). "Use the system print dialog…" closes
    the dialog and shows `PrintDlgExW`, which is still the only place paper size, duplex and
    driver-specific options can be edited.
 3. `PdfPrintService` opens the snapshot, places each page with `PrintLayout`, and draws it
@@ -189,7 +189,7 @@ publish with NativeAOT. Before the feature is announced:
 1. **Dialog.** The in-app dialog has been driven on Windows 10: opened, preview rendered,
    Print clicked, and the driver's "Save Print Output As" cancelled — which now leaves no
    error. Still worth a pass on Windows 11 and with a device: change orientation and copies,
-   type a page range, and check the output follows. 「使用系统打印对话框…」 opens the native
+   type a page range, and check the output follows. "Use the system print dialog…" opens the native
    property sheet; on Windows 11 22H2+ that is the out-of-process "unified" dialog whose
    preview pane says it cannot be filled by a Win32 app — Windows behaviour, not a defect.
 2. **Packaged build.** Install the MSIX produced by `packaging/msix/Build-Msix.ps1` and repeat

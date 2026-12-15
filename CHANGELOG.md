@@ -11,7 +11,7 @@ semantic versioning once it reaches 1.0.
 - Printing, on Windows. `Ctrl+P` or the new toolbar button opens an in-app print dialog with
   the printer, copies, portrait/landscape, all pages or a typed range, colour, and a live
   preview of the page that will print. The options start from the printer's own DEVMODE and
-  the driver merges the changes. 「使用系统打印对话框…」 still opens the native property sheet
+  the driver merges the changes. "Use the system print dialog…" still opens the native property sheet
   for paper size, duplex and driver-specific settings. The job prints a snapshot written with
   `FPDF_SaveAsCopy`, which means unsaved highlights, ink and notes come out on paper exactly
   as they appear on screen, and the reader keeps scrolling while pages spool. Each page is
