@@ -1,0 +1,188 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="AirPdf.App.Views.PrintDialog"
+        x:CompileBindings="False"
+        Width="1000"
+        Height="720"
+        MinWidth="860"
+        MinHeight="580"
+        CanResize="True"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SurfaceBrush}"
+        Title="Print">
+  <Window.Styles>
+    <Style Selector="TextBlock.fieldLabel">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="Margin" Value="0,16,0,6" />
+    </Style>
+    <Style Selector="RadioButton">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="MinHeight" Value="28" />
+    </Style>
+    <Style Selector="Button.link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="2,2" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentHoverBrush}" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="*,Auto">
+    <Grid Grid.Row="0" ColumnDefinitions="340,*">
+      <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="26,22,22,20" Spacing="0">
+          <TextBlock x:Name="HeadingText" Classes="h2" Text="Print" />
+
+          <TextBlock Classes="fieldLabel" Text="{DynamicResource L.PrinterLabel}" />
+          <ComboBox x:Name="PrinterBox" SelectionChanged="OnPrinterChanged" />
+
+          <TextBlock Classes="fieldLabel" Text="{DynamicResource L.CopiesLabel}" />
+          <NumericUpDown x:Name="CopiesBox"
+                         Minimum="1"
+                         Maximum="999"
+                         Increment="1"
+                         Value="1"
+                         HorizontalAlignment="Left"
+                         MinWidth="140" />
+
+          <TextBlock Classes="fieldLabel" Text="{DynamicResource L.OrientationLabel}" />
+          <StackPanel Orientation="Horizontal" Spacing="22">
+            <RadioButton x:Name="PortraitRadio"
+                         GroupName="Orientation"
+                         Content="{DynamicResource L.Portrait}" />
+            <RadioButton x:Name="LandscapeRadio"
+                         GroupName="Orientation"
+                         Content="{DynamicResource L.Landscape}" />
+          </StackPanel>
+
+          <TextBlock Classes="fieldLabel" Text="{DynamicResource L.Pages}" />
+          <RadioButton x:Name="AllPagesRadio"
+                       GroupName="Pages"
+                       Content="{DynamicResource L.AllPages}"
+                       Checked="OnPagesModeChanged" />
+          <RadioButton x:Name="CustomPagesRadio"
+                       GroupName="Pages"
+                       Content="{DynamicResource L.CustomPages}"
+                       Checked="OnPagesModeChanged"
+                       Margin="0,2,0,0" />
+          <TextBox x:Name="PagesBox"
+                   IsEnabled="False"
+                   Margin="28,4,0,0"
+                   Watermark="{DynamicResource L.PagesExample}"
+                   TextChanged="OnPagesTextChanged" />
+          <TextBlock x:Name="RangeErrorText"
+                     Margin="28,6,0,0"
+                     FontSize="11.5"
+                     Foreground="{DynamicResource DangerBrush}"
+                     TextWrapping="Wrap"
+                     IsVisible="False" />
+
+          <TextBlock Classes="fieldLabel" Text="{DynamicResource L.ColorLabel}" />
+          <ComboBox x:Name="ColorBox">
+            <ComboBoxItem Content="{DynamicResource L.ColorOutput}" />
+            <ComboBoxItem Content="{DynamicResource L.Monochrome}" />
+          </ComboBox>
+
+          <Button x:Name="SystemDialogButton"
+                  Classes="link"
+                  Margin="0,24,0,0"
+                  Content="{DynamicResource L.UseSystemPrintDialog}"
+                  Click="OnSystemDialogClick" />
+          <TextBlock Classes="caption"
+                     Margin="0,5,0,0"
+                     TextWrapping="Wrap"
+                     FontSize="11"
+                     Text="{DynamicResource L.SystemDialogHint}" />
+        </StackPanel>
+      </ScrollViewer>
+
+      <Border Grid.Column="1"
+              Background="{DynamicResource SurfaceAltBrush}"
+              BorderBrush="{DynamicResource BorderBrush}"
+              BorderThickness="1,0,0,0">
+        <DockPanel Margin="28,22,28,18">
+          <StackPanel DockPanel.Dock="Bottom"
+                      Orientation="Horizontal"
+                      HorizontalAlignment="Center"
+                      Spacing="10"
+                      Margin="0,14,0,0">
+            <Button x:Name="PrevPreviewButton"
+                    Classes="icon"
+                    Click="OnPrevPreviewClick"
+                    AutomationProperties.Name="{DynamicResource L.PreviousPage}"
+                    ToolTip.Tip="{DynamicResource L.PreviousPage}">
+              <Path Classes="icon small" Data="{StaticResource IconChevronLeft}" />
+            </Button>
+            <TextBlock x:Name="PreviewLabel"
+                       VerticalAlignment="Center"
+                       Classes="caption"
+                       FontSize="12" />
+            <Button x:Name="NextPreviewButton"
+                    Classes="icon"
+                    Click="OnNextPreviewClick"
+                    AutomationProperties.Name="{DynamicResource L.NextPage}"
+                    ToolTip.Tip="{DynamicResource L.NextPage}">
+              <Path Classes="icon small" Data="{StaticResource IconChevronRight}" />
+            </Button>
+          </StackPanel>
+
+          <Border Background="White"
+                  BorderBrush="{DynamicResource BorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="2"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  BoxShadow="0 6 22 0 #22000000"
+                  ClipToBounds="True">
+            <Image x:Name="PreviewImage"
+                   Stretch="Uniform"
+                   MaxWidth="620"
+                   MaxHeight="520" />
+          </Border>
+        </DockPanel>
+      </Border>
+    </Grid>
+
+    <Border Grid.Row="1"
+            BorderBrush="{DynamicResource BorderBrush}"
+            BorderThickness="0,1,0,0"
+            Background="{DynamicResource SurfaceBrush}"
+            Padding="26,13,26,15">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel VerticalAlignment="Center" Spacing="2">
+          <TextBlock x:Name="SummaryText" Classes="caption" FontSize="12" />
+          <TextBlock x:Name="PrinterHintText"
+                     Classes="caption tertiary"
+                     FontSize="11"
+                     TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <StackPanel Grid.Column="1"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    VerticalAlignment="Center">
+          <Button x:Name="CancelButton"
+                  Content="{DynamicResource L.Cancel}"
+                  Click="OnCancelClick"
+                  MinWidth="88" />
+          <Button x:Name="PrintButton"
+                  Content="{DynamicResource L.Print}"
+                  Classes="primary"
+                  Click="OnPrintClick"
+                  MinWidth="98"
+                  IsDefault="True" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

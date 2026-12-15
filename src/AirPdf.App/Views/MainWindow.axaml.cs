@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private readonly AppServices _services;
     private readonly IWindowService _windows;
     private readonly IUserDialogService _dialogs;
+    private readonly IPrintService _printService;
     private readonly WindowViewModel _tabs;
     private readonly SettingsService _settingsService;
     private readonly string? _initialFile;
@@ -90,7 +91,8 @@ public partial class MainWindow : Window
         IWindowService windows,
         string? initialFile,
         bool restoreWindowPosition,
-        IUserDialogService? dialogs = null)
+        IUserDialogService? dialogs = null,
+        IPrintService? printService = null)
     {
         InitializeComponent();
 
@@ -100,6 +102,7 @@ public partial class MainWindow : Window
         _services = services;
         _windows = windows;
         _dialogs = dialogs ?? new DialogService(() => this, services.Localization);
+        _printService = printService ?? PrintServiceFactory.Create(() => this, services.Localization);
         _settingsService = services.SettingsService;
         var settings = services.Settings;
 
@@ -191,7 +194,8 @@ public partial class MainWindow : Window
             _dialogs,
             _windows,
             host,
-            isHome);
+            isHome,
+            _printService);
     }
 
     private void OnTabsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -3975,6 +3979,19 @@ public partial class MainWindow : Window
                 _viewModel.OpenCommand.Execute(null);
             }
 
+            e.Handled = true;
+            return;
+        }
+
+        if (ctrl && e.Key == Key.P)
+        {
+            if (_viewModel.PrintCommand.CanExecute(null))
+            {
+                _viewModel.PrintCommand.Execute(null);
+            }
+
+            // Swallow it even when printing is unavailable, so the browser-style shortcut never
+            // falls through to another handler.
             e.Handled = true;
             return;
         }

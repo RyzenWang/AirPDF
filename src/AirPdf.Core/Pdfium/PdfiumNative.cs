@@ -150,6 +150,40 @@ internal static partial class PdfiumNative
         int rotate,
         int flags);
 
+    // ---- printing (Windows only) -----------------------------------------------
+    // `FPDF_RenderPage` and `FPDF_SetPrintMode` are declared under `#if defined(_WIN32)` in
+    // pdfium's public header, so the symbols do not exist in the macOS or Linux payload.
+    // Nothing here may be called outside Windows; PdfiumDocument.RenderToDeviceContext is
+    // marked [SupportedOSPlatform] for the same reason.
+
+    /// <summary><c>FPDF_PRINTMODE_EMF</c>: record EMF into the device context (the default).</summary>
+    internal const int PrintModeEmf = 0;
+
+    /// <summary>
+    /// <c>FPDF_PRINTING</c>: render for print, so optional content groups use their print
+    /// visibility instead of their screen visibility.
+    /// </summary>
+    internal const int PrintFlagPrinting = 0x800;
+
+    /// <summary>Flags used for a printed page: print semantics plus annotation appearances.</summary>
+    internal const int PrintRenderFlags = PrintFlagPrinting | RenderAnnot;
+
+    /// <summary>Selects the Windows print output mode; returns non-zero on success.</summary>
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, EntryPoint = "FPDF_SetPrintMode")]
+    internal static extern int SetPrintMode(int mode);
+
+    /// <summary>Draws one page into a Windows device context.</summary>
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, EntryPoint = "FPDF_RenderPage")]
+    internal static extern void RenderPageToDc(
+        IntPtr dc,
+        IntPtr page,
+        int startX,
+        int startY,
+        int sizeX,
+        int sizeY,
+        int rotate,
+        int flags);
+
     // ---- links -----------------------------------------------------------------
 
     /// <summary><c>PDFACTION_GOTO</c>: jump to a destination inside this document.</summary>

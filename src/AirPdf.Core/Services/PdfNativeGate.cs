@@ -21,6 +21,14 @@ internal enum PdfGatePriority
 /// </summary>
 internal sealed class PdfNativeGate
 {
+    /// <summary>
+    /// The one gate every PDFium caller in the process shares. Printing used to be the only
+    /// path that did not go through <see cref="PdfDocumentService"/>, and a second gate would
+    /// have let a print job overlap a page render, which crashes inside PDFium rather than
+    /// failing.
+    /// </summary>
+    internal static PdfNativeGate Shared { get; } = new();
+
     private readonly object _sync = new();
     private readonly PriorityQueue<Waiter, (PdfGatePriority Priority, long Sequence)> _waiters = new();
     private bool _held;

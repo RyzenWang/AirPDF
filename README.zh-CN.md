@@ -28,8 +28,8 @@ AirPDF 打开得快、渲染得稳，然后安静地退到页面后面。没有�
 > **状态：** 0.9.5。Windows 版可从 [Microsoft Store](https://apps.microsoft.com/detail/9pnsx3223qh1)
 > 和 [GitHub Releases](https://github.com/RyzenWang/AirPDF/releases/latest) 获取；macOS 与 Linux
 > 提供便携包。商店版本可能晚于 GitHub 发布。高亮、下划线、删除线、波浪线、墨迹、便签、
-> 书签、标签页、Windows 自定义标题栏、撤销/重做与保存均已可用；打印尚未实现。
-> 见[路线图](#路线图)。
+> 书签、标签页、Windows 自定义标题栏、撤销/重做、保存与 Windows 打印均已可用；
+> macOS 与 Linux 的打印仍在计划中。见[路线图](#路线图)。
 
 ![AirPDF 中文界面](docs/welcome-zh.png)
 
@@ -66,6 +66,10 @@ Windows 截图展示 0.6 的标题栏：文档标签和窗口按钮共享顶部�
 - **自动记忆阅读位置**：记住页码和页内位置，下次打开同一文档时自动恢复。
 - **按文档记忆缩放**：适合宽度、适合页面，或精确比例，下次打开原样恢复。
 - **缩放**：适合宽度、适合页面、实际大小、预设比例、`Ctrl` + 滚轮。
+- **打印（Windows）**：`Ctrl+P` 或工具栏的打印机按钮打开带实时预览的打印对话框：打印机、
+  份数、纵向/横向、全部页面或自填页码范围、彩色/黑白。「使用系统打印对话框…」打开原生
+  属性表，纸张大小、双面等驱动设置在那里改。打印任务打印的是文档快照，所以尚未保存的
+  高亮和墨迹也会印出来，打印期间还能继续滚动阅读；状态栏显示逐页进度和取消按钮。
 - **加密 PDF**：会弹出密码输入框。
 - **浅色 / 深色 / 高对比度主题**，首次启动跟随系统。
 - **状态栏**显示页码位置与阅读进度百分比。
@@ -215,6 +219,7 @@ gh workflow run signing-check.yml --repo RyzenWang/AirPDF
 | `Ctrl+T` / `Cmd+T` | 新建标签页 |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | 下一个 / 上一个标签页 |
 | `Ctrl+F` / `Cmd+F` | 在文档中查找 |
+| `Ctrl+P` / `Cmd+P` | 打印（Windows） |
 | `Ctrl+D` / `Cmd+D` | 在当前位置添加书签 |
 | `Ctrl+Shift+H` / `Cmd+Shift+H` | 高亮选中的文本 |
 | `Ctrl+Shift+K` / `Cmd+Shift+K` | 开关自由绘制（墨迹） |
@@ -269,7 +274,8 @@ Windows 上使用 `SystemDecorations.BorderOnly` 和扩展客户区替换系统�
 
 ## 已知限制
 
-- 暂无表单填写、打印或 PDF 文字编辑。
+- 暂无表单填写或 PDF 文字编辑。
+- 打印目前仅支持 Windows；macOS 与 Linux 仍需接入 CUPS。
 - 链接只跟随 `http`、`https` 和 `mailto`；`Launch` 和远程 `GoTo` 动作会被忽略，
   文档无法借此启动程序。
 - 标签页就是文档会话；品牌区域是主页入口，不是单独标签。关闭最后一个文档标签会回到主页，
@@ -284,7 +290,7 @@ Windows 上使用 `SystemDecorations.BorderOnly` 和扩展客户区替换系统�
 ## 路线图
 
 - [x] PDF 超链接与文档内跳转
-- [ ] 原生打印
+- [x] 原生打印（Windows；macOS / Linux 待做）
 - [x] 单文档书签
 - [x] 旋转页（链接、搜索高亮、文本选择）
 - [x] 高亮、下划线、删除线、波浪线批注，配合「保存副本」

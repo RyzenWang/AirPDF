@@ -504,6 +504,14 @@
                     Spacing="3"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Center">
+          <Button x:Name="PrintButton"
+                  Classes="icon"
+                  Command="{Binding PrintCommand}"
+                  IsVisible="{Binding IsPrintAvailable}"
+                  AutomationProperties.Name="{DynamicResource L.Print}"
+                  ToolTip.Tip="{DynamicResource L.PrintTooltip}">
+            <Path Classes="icon" Data="{StaticResource IconPrint}" />
+          </Button>
           <Button Classes="icon"
                   Command="{Binding ToggleSearchCommand}"
                   IsVisible="{Binding IsDocumentOpen}"
@@ -1970,6 +1978,32 @@
                          VerticalAlignment="Center" />
             </StackPanel>
           </Border>
+          <StackPanel Orientation="Horizontal"
+                      Spacing="6"
+                      VerticalAlignment="Center"
+                      IsVisible="{Binding IsPrinting}">
+            <ProgressBar Width="56"
+                         Height="4"
+                         Minimum="0"
+                         Maximum="1"
+                         Value="{Binding PrintProgress}"
+                         VerticalAlignment="Center" />
+            <TextBlock Text="{Binding PrintStatusText}"
+                       Classes="caption"
+                       FontSize="11"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"
+                       MaxWidth="220" />
+            <Button Classes="icon statusIcon"
+                    Command="{Binding CancelPrintCommand}"
+                    AutomationProperties.Name="{DynamicResource L.CancelPrint}"
+                    ToolTip.Tip="{DynamicResource L.CancelPrint}">
+              <Path Classes="icon small"
+                    Width="12"
+                    Height="12"
+                    Data="{StaticResource IconClose}" />
+            </Button>
+          </StackPanel>
           <StackPanel Orientation="Horizontal"
                       Spacing="6"
                       VerticalAlignment="Center"
