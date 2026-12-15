@@ -1,8 +1,10 @@
+using System.Runtime.Versioning;
 using AirPdf.Core.Printing;
 using Xunit;
 
 namespace AirPdf.Core.Tests.Printing;
 
+[SupportedOSPlatform("windows")]
 public sealed class WindowsPrinterOptionsTests
 {
     [Fact]

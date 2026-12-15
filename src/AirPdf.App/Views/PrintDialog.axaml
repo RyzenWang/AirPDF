@@ -99,7 +99,8 @@
                   Margin="0,24,0,0"
                   Content="{DynamicResource L.UseSystemPrintDialog}"
                   Click="OnSystemDialogClick" />
-          <TextBlock Classes="caption"
+          <TextBlock x:Name="SystemDialogHint"
+                     Classes="caption"
                      Margin="0,5,0,0"
                      TextWrapping="Wrap"
                      FontSize="11"

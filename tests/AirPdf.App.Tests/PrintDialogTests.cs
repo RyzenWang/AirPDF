@@ -3,6 +3,7 @@ using AirPdf.App.Views;
 using AirPdf.Core.Printing;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
 using Xunit;
 
 namespace AirPdf.App.Tests;
@@ -13,8 +14,8 @@ namespace AirPdf.App.Tests;
 /// actually rendered from the snapshot.
 /// </summary>
 /// <remarks>
-/// It drives the real <see cref="PrintDialog"/> on the real printer list, so it only means
-/// something on Windows with a PDF writer installed; elsewhere it returns quietly.
+/// The dialog is shared by Windows and the CUPS implementation, so the printer list and the
+/// defaults come from a fake host and the tests run on every CI platform.
 /// </remarks>
 public sealed class PrintDialogTests : IDisposable
 {
@@ -28,12 +29,11 @@ public sealed class PrintDialogTests : IDisposable
     [AvaloniaFact]
     public async Task Dialog_ShowsTheOptionsAndAValidatedRangeSummary()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        var dialog = new PrintDialog(new PrintJobRequest(SamplePath, "sample.pdf", 8), _localization);
+        var host = new FakeHost();
+        var dialog = new PrintDialog(
+            new PrintJobRequest(SamplePath, "sample.pdf", 8),
+            _localization,
+            host);
         dialog.Show();
 
         try
@@ -46,7 +46,8 @@ public sealed class PrintDialogTests : IDisposable
             var printButton = dialog.FindControl<Button>("PrintButton")!;
             var rangeError = dialog.FindControl<TextBlock>("RangeErrorText")!;
 
-            Assert.True(printerBox.ItemCount > 0, "The printer list should be populated on Windows.");
+            Assert.Equal(2, printerBox.ItemCount);
+            Assert.Equal(0, printerBox.SelectedIndex);
             Assert.True(allPages.IsChecked);
             Assert.False(pagesBox.IsEnabled);
 
@@ -92,12 +93,10 @@ public sealed class PrintDialogTests : IDisposable
     [AvaloniaFact]
     public async Task Dialog_StartsItsPreviewOnTheFirstRequestedPage()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        var dialog = new PrintDialog(new PrintJobRequest(SamplePath, "sample.pdf", 8), _localization);
+        var dialog = new PrintDialog(
+            new PrintJobRequest(SamplePath, "sample.pdf", 8),
+            _localization,
+            new FakeHost());
         dialog.Show();
 
         try
@@ -118,6 +117,83 @@ public sealed class PrintDialogTests : IDisposable
         }
     }
 
+    [AvaloniaFact]
+    public void Dialog_HidesTheSystemDialogLinkWhenThePlatformHasNone()
+    {
+        var withoutNative = new FakeHost { SupportsSystemPrintDialog = false };
+        var linuxLike = new PrintDialog(
+            new PrintJobRequest(SamplePath, "sample.pdf", 8),
+            _localization,
+            withoutNative);
+        linuxLike.Show();
+
+        try
+        {
+            Assert.False(linuxLike.FindControl<Button>("SystemDialogButton")!.IsVisible);
+            Assert.False(linuxLike.FindControl<TextBlock>("SystemDialogHint")!.IsVisible);
+        }
+        finally
+        {
+            linuxLike.Close();
+        }
+
+        var windowsLike = new PrintDialog(
+            new PrintJobRequest(SamplePath, "sample.pdf", 8),
+            _localization,
+            new FakeHost());
+        windowsLike.Show();
+
+        try
+        {
+            Assert.True(windowsLike.FindControl<Button>("SystemDialogButton")!.IsVisible);
+            Assert.True(windowsLike.FindControl<TextBlock>("SystemDialogHint")!.IsVisible);
+        }
+        finally
+        {
+            windowsLike.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Dialog_AppliesTheHostsDefaultsForTheSelectedPrinter()
+    {
+        var host = new FakeHost
+        {
+            DefaultsFor = printer => printer.Name == "Second queue"
+                ? new PrinterPreferences(3, Landscape: true, Color: false)
+                : new PrinterPreferences(1, Landscape: false, Color: true)
+        };
+
+        var dialog = new PrintDialog(
+            new PrintJobRequest(SamplePath, "sample.pdf", 8),
+            _localization,
+            host);
+        dialog.Show();
+
+        try
+        {
+            var printerBox = dialog.FindControl<ComboBox>("PrinterBox")!;
+            var copies = dialog.FindControl<NumericUpDown>("CopiesBox")!;
+            var landscape = dialog.FindControl<RadioButton>("LandscapeRadio")!;
+            var color = dialog.FindControl<ComboBox>("ColorBox")!;
+
+            Assert.Equal(1m, copies.Value);
+            Assert.False(landscape.IsChecked);
+            Assert.Equal(0, color.SelectedIndex);
+
+            printerBox.SelectedIndex = 1;
+
+            Assert.Equal(3m, copies.Value);
+            Assert.True(landscape.IsChecked);
+            Assert.Equal(1, color.SelectedIndex);
+            Assert.Equal("other driver", dialog.FindControl<TextBlock>("PrinterHintText")!.Text);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
     private static async Task WaitAsync(Func<bool> condition, string? because = null, int timeoutMs = 20_000)
     {
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
@@ -127,5 +203,21 @@ public sealed class PrintDialogTests : IDisposable
         }
 
         Assert.True(condition(), because ?? "Timed out waiting for the dialog to update.");
+    }
+
+    private sealed class FakeHost : IPrintDialogHost
+    {
+        public bool SupportsSystemPrintDialog { get; set; } = true;
+
+        public Func<PrintDialogPrinter, PrinterPreferences> DefaultsFor { get; set; } =
+            _ => new PrinterPreferences(1, Landscape: false, Color: true);
+
+        public IReadOnlyList<PrintDialogPrinter> GetPrinters() =>
+        [
+            new("Test queue", IsDefault: true, "test driver"),
+            new("Second queue", IsDefault: false, "other driver")
+        ];
+
+        public PrinterPreferences GetDefaults(PrintDialogPrinter printer) => DefaultsFor(printer);
     }
 }

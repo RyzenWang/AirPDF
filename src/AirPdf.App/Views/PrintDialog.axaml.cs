@@ -1,4 +1,3 @@
-using System.Runtime.Versioning;
 using AirPdf.App.Rendering;
 using AirPdf.App.Services;
 using AirPdf.Core.Printing;
@@ -12,12 +11,12 @@ namespace AirPdf.App.Views;
 
 /// <summary>What the in-app print dialog decided.</summary>
 /// <param name="UseSystemDialog">The reader asked for the native dialog's advanced settings.</param>
-/// <param name="Selection">The chosen printer ticket and page range, when printing.</param>
-public sealed record PrintDialogResult(bool UseSystemDialog, WindowsPrintSelection? Selection)
+/// <param name="Selection">The chosen printer, pages and options, when printing.</param>
+public sealed record PrintDialogResult(bool UseSystemDialog, PrintDialogSelection? Selection)
 {
     public static PrintDialogResult System { get; } = new(true, null);
 
-    public static PrintDialogResult FromSelection(WindowsPrintSelection selection) =>
+    public static PrintDialogResult FromSelection(PrintDialogSelection selection) =>
         new(false, selection);
 }
 
@@ -26,24 +25,24 @@ public sealed record PrintDialogResult(bool UseSystemDialog, WindowsPrintSelecti
 /// preview of the page that will actually print.
 /// </summary>
 /// <remarks>
-/// It replaces the Win32 property sheet as the first thing Ctrl+P shows. The system dialog is
-/// still one click away — it is the only place paper size, duplex and driver-specific options
-/// can be changed without rebuilding them in XAML, so the link that opens it sits at the bottom
-/// of the options column, the way browsers do it.
+/// It replaces the Win32 property sheet as the first thing Ctrl+P shows. On Windows the system
+/// dialog is still one click away — it is the only place paper size, duplex and driver-specific
+/// options can be changed without rebuilding them in XAML — so the link that opens it sits at
+/// the bottom of the options column, the way browsers do it. Platforms without such a dialog
+/// (CUPS) simply hide the link; everything this dialog offers is passed to `lp` instead.
 ///
 /// The preview is rendered from the snapshot the view model wrote, through the same
 /// <see cref="PdfDocumentService"/> the reader uses, so what is shown is the page with its
 /// annotations rather than a separate thumbnail implementation.
 /// </remarks>
-[SupportedOSPlatform("windows")]
 public partial class PrintDialog : Window
 {
     private PrintJobRequest _request = null!;
     private LocalizationService _localization = null!;
-    private readonly List<PrinterInfo> _printers = [];
+    private IPrintDialogHost _host = null!;
+    private readonly List<PrintDialogPrinter> _printers = [];
     private PdfDocumentService? _previewService;
     private WriteableBitmap? _previewBitmap;
-    private byte[]? _baseDevMode;
     private CancellationTokenSource? _previewCancellation;
     private int _previewPage = 1;
     private bool _initializing = true;
@@ -53,14 +52,21 @@ public partial class PrintDialog : Window
         InitializeComponent();
     }
 
-    public PrintDialog(PrintJobRequest request, LocalizationService localization)
+    public PrintDialog(PrintJobRequest request, LocalizationService localization, IPrintDialogHost host)
         : this()
     {
         _request = request;
         _localization = localization;
+        _host = host;
 
         Title = localization.T("L.Print");
         HeadingText.Text = localization.T("L.Print");
+
+        // The "system print dialog" link is a Windows escape hatch for driver-specific options.
+        // A platform without such a dialog hides the link and its hint instead of offering a
+        // button that does nothing.
+        SystemDialogButton.IsVisible = host.SupportsSystemPrintDialog;
+        SystemDialogHint.IsVisible = host.SupportsSystemPrintDialog;
 
         LoadPrinters();
         // The radio buttons have no initial state in XAML; without this "All pages" is not
@@ -72,7 +78,7 @@ public partial class PrintDialog : Window
         _ = LoadPreviewAsync();
     }
 
-    private PrinterInfo? SelectedPrinter =>
+    private PrintDialogPrinter? SelectedPrinter =>
         PrinterBox.SelectedIndex >= 0 && PrinterBox.SelectedIndex < _printers.Count
             ? _printers[PrinterBox.SelectedIndex]
             : null;
@@ -107,7 +113,7 @@ public partial class PrintDialog : Window
 
     private void LoadPrinters()
     {
-        _printers.AddRange(WindowsPrinterCatalog.GetPrinters());
+        _printers.AddRange(_host.GetPrinters());
         PrinterBox.ItemsSource = _printers.Select(printer => printer.Name).ToList();
 
         if (_printers.Count == 0)
@@ -123,21 +129,26 @@ public partial class PrintDialog : Window
     }
 
     /// <summary>
-    /// Opening on a printer fills the controls from its DEVMODE, so the dialog shows what the
-    /// printer would do by default instead of a hard-coded portrait/colour/one copy.
+    /// Opening on a printer fills the controls from the platform's defaults (the printer's
+    /// DEVMODE on Windows), so the dialog shows what the printer would do by default instead
+    /// of a hard-coded portrait/colour/one copy.
     /// </summary>
     private void ApplyPrinterDefaults()
     {
         var printer = SelectedPrinter;
-        _baseDevMode = printer is null ? null : WindowsPrinterOptions.GetDefaultDevMode(printer.Name);
-        var preferences = WindowsPrinterOptions.ReadPreferences(_baseDevMode);
+        if (printer is null)
+        {
+            return;
+        }
+
+        var preferences = _host.GetDefaults(printer);
 
         CopiesBox.Value = preferences.Copies;
         PortraitRadio.IsChecked = !preferences.Landscape;
         LandscapeRadio.IsChecked = preferences.Landscape;
         ColorBox.SelectedIndex = preferences.Color ? 0 : 1;
 
-        PrinterHintText.Text = printer?.DriverName ?? string.Empty;
+        PrinterHintText.Text = printer.Detail;
     }
 
     private void OnPrinterChanged(object? sender, SelectionChangedEventArgs e)
@@ -335,12 +346,17 @@ public partial class PrintDialog : Window
             LandscapeRadio.IsChecked == true,
             ColorBox.SelectedIndex != 1);
 
-        // The driver validates the edited DEVMODE; the ticket carries its answer.
-        var ticket = WindowsPrinterOptions.CreateTicket(printer.Name, _baseDevMode, preferences);
-        Close(PrintDialogResult.FromSelection(new WindowsPrintSelection(ticket, pages)));
+        Close(PrintDialogResult.FromSelection(
+            new PrintDialogSelection(printer.Name, pages, preferences)));
     }
 
     private void OnCancelClick(object? sender, RoutedEventArgs e) => Close(null);
 
-    private void OnSystemDialogClick(object? sender, RoutedEventArgs e) => Close(PrintDialogResult.System);
+    private void OnSystemDialogClick(object? sender, RoutedEventArgs e)
+    {
+        if (_host.SupportsSystemPrintDialog)
+        {
+            Close(PrintDialogResult.System);
+        }
+    }
 }

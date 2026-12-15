@@ -19,7 +19,7 @@ namespace AirPdf.App.Services;
 /// so it stays one click away.
 /// </remarks>
 [SupportedOSPlatform("windows")]
-public sealed class WindowsPrintService : IPrintService
+public sealed class WindowsPrintService : IPrintService, IPrintDialogHost
 {
     private readonly Func<Window?> _ownerProvider;
     private readonly LocalizationService _localization;
@@ -31,6 +31,16 @@ public sealed class WindowsPrintService : IPrintService
     }
 
     public bool IsSupported => OperatingSystem.IsWindows();
+
+    public bool SupportsSystemPrintDialog => true;
+
+    public IReadOnlyList<PrintDialogPrinter> GetPrinters() =>
+        WindowsPrinterCatalog.GetPrinters()
+            .Select(printer => new PrintDialogPrinter(printer.Name, printer.IsDefault, printer.DriverName))
+            .ToList();
+
+    public PrinterPreferences GetDefaults(PrintDialogPrinter printer) =>
+        WindowsPrinterOptions.ReadPreferences(WindowsPrinterOptions.GetDefaultDevMode(printer.Name));
 
     public async Task<PrintOutcome?> PrintAsync(
         PrintJobRequest request,
@@ -50,30 +60,39 @@ public sealed class WindowsPrintService : IPrintService
             return null;
         }
 
-        var dialog = new PrintDialog(request, _localization);
+        var dialog = new PrintDialog(request, _localization, this);
         var result = await dialog.ShowDialog<PrintDialogResult?>(owner).ConfigureAwait(true);
         if (result is null)
         {
             return null;
         }
 
-        WindowsPrintSelection? selection;
         if (result.UseSystemDialog)
         {
             var handle = owner.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-            selection = WindowsPrintDialog.Show(handle, request.PageCount);
-        }
-        else
-        {
-            selection = result.Selection;
+            var chosen = WindowsPrintDialog.Show(handle, request.PageCount);
+            if (chosen is null)
+            {
+                return null;
+            }
+
+            var nativeRequest = new PrintRequest(request.SnapshotPath, chosen.Ticket, chosen.Pages);
+            return await PdfPrintService
+                .PrintAsync(nativeRequest, progress, cancellationToken)
+                .ConfigureAwait(true);
         }
 
-        if (selection is null)
+        if (result.Selection is not { } selection)
         {
             return null;
         }
 
-        var printRequest = new PrintRequest(request.SnapshotPath, selection.Ticket, selection.Pages);
+        // The driver validates the edited DEVMODE; the ticket carries its answer.
+        var ticket = WindowsPrinterOptions.CreateTicket(
+            selection.PrinterName,
+            baseDevMode: null,
+            selection.Preferences);
+        var printRequest = new PrintRequest(request.SnapshotPath, ticket, selection.Pages);
 
         // The dialog has already closed, so the awaits below are the job's own progress; the
         // window keeps pumping and the reader can keep scrolling.

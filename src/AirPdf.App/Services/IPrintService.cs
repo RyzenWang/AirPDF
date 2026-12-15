@@ -28,7 +28,7 @@ public interface IPrintService
         CancellationToken cancellationToken);
 }
 
-/// <summary>Placeholder for macOS and Linux until the CUPS path lands.</summary>
+/// <summary>Placeholder for platforms that have no print implementation yet (macOS).</summary>
 public sealed class UnsupportedPrintService : IPrintService
 {
     public static UnsupportedPrintService Instance { get; } = new();
@@ -56,6 +56,13 @@ public static class PrintServiceFactory
         if (OperatingSystem.IsWindows())
         {
             return new WindowsPrintService(ownerProvider, localization);
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            // IsSupported stays false when CUPS's command-line client is not on PATH, so the
+            // toolbar button hides exactly as it does on an unsupported platform.
+            return new CupsPrintService(ownerProvider, localization);
         }
 
         return UnsupportedPrintService.Instance;
