@@ -50,13 +50,19 @@ small .NET application with a hand-built Avalonia interface.
 
 ![Search with page highlights](docs/search.png)
 
+![The in-app print dialog: printer, copies, orientation, page range, colour, and a live preview](docs/print-dialog.png)
+
+![A highlighted paragraph and an ink stroke under it](docs/markup.png)
+
+![Per-document bookmarks in the sidebar](docs/bookmarks.png)
+
 ![OCR makes a scanned page selectable, then Select all picks the whole page](docs/ocr-select-all.gif)
 
-The Windows screenshots show the 0.6 titlebar, where the document tabs and window controls
-share the top row. macOS and Linux keep their native window frame and the tab bar below it.
-The OCR recording is from the current build: the page starts as an image, the recognition
-pass adds a text layer, and **Select all** in the page menu then marks every recognized
-character in the document.
+All screenshots are from the current Windows build: the document tabs and window controls
+share the top row, and macOS and Linux keep their native window frame with the tab bar below
+it. The OCR recording starts with the page as an image, adds a text layer in the recognition
+pass, and **Select all** in the page menu then marks every recognized character in the
+document.
 
 ## Features
 

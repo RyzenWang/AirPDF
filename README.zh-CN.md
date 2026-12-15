@@ -33,8 +33,24 @@ AirPDF 打开得快、渲染得稳，然后安静地退到页面后面。没有�
 
 ![AirPDF 中文界面](docs/welcome-zh.png)
 
-Windows 截图展示 0.6 的标题栏：文档标签和窗口按钮共享顶部一行。macOS 与 Linux 保留原生窗口边框，
+Windows 截图来自当前版本：文档标签和窗口按钮共享顶部一行。macOS 与 Linux 保留原生窗口边框，
 标签栏位于其下。
+
+## 截图
+
+| 阅读（浅色） | 阅读（深色） |
+| --- | --- |
+| ![浅色主题下的阅读界面](docs/reading-light.png) | ![深色主题下的阅读界面](docs/reading-dark.png) |
+
+![全文搜索与页面高亮](docs/search.png)
+
+![应用内打印对话框：打印机、份数、方向、页码范围、颜色与实时预览](docs/print-dialog.png)
+
+![一段被高亮的文字和下方的一条墨迹](docs/markup.png)
+
+![侧栏中的单文档书签](docs/bookmarks.png)
+
+以上截图取自当前版本的 Windows 构建（界面为英文；中文界面见上方欢迎页与下方 OCR 演示）。
 
 ## 功能
 
