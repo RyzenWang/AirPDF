@@ -141,8 +141,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// </summary>
     private int _markupCacheVersion;
 
-    /// <summary>Page rotation per page; the hit test needs it and it does not change.</summary>
-    private readonly Dictionary<int, int> _rotationCache = [];
+    /// <summary>
+    /// Page box and rotation per page; annotation coordinates need both and neither changes
+    /// while the document is open.
+    /// </summary>
+    private readonly Dictionary<int, PdfPageBox> _pageBoxCache = [];
 
     /// <summary>
     /// Markup edits, newest last. A list rather than a stack because the oldest entry has to be
@@ -1081,15 +1084,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var rotation = await _documentService.GetPageRotationAsync(FilePath, pageNumber);
+        var pageBox = await GetPageGeometryAsync(pageNumber);
         var display = PageGeometry.ToDisplayRect(
             annotation.Bounds.Left,
             annotation.Bounds.Top,
             annotation.Bounds.Right,
             annotation.Bounds.Bottom,
-            page.WidthPoints,
-            page.HeightPoints,
-            rotation);
+            pageBox);
 
         PushHistory();
         SetCurrentPage(pageNumber);
@@ -1520,9 +1521,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             foreach (var page in Pages.Where(candidate => candidate.SelectionRects.Count > 0).ToList())
             {
-                var rotation = await _documentService.GetPageRotationAsync(FilePath, page.Number);
+                var pageBox = await GetPageGeometryAsync(page.Number);
                 var quads = page.SelectionRects
-                    .Select(rect => PageGeometry.ToPageQuad(rect, page.WidthPoints, page.HeightPoints, rotation))
+                    .Select(rect => PageGeometry.ToPageQuad(rect, pageBox))
                     .Where(quad => quad.Width > 0 && quad.Height > 0)
                     .ToList();
 
@@ -1692,17 +1693,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         try
         {
-            var rotation = await GetRotationAsync(pageNumber);
+            var pageBox = await GetPageGeometryAsync(pageNumber);
 
             // The page menu greys out "Add text" on a rotated page; the flag has to be set even
             // when there is no markup under the pointer.
-            IsContextPageRotated = rotation != 0;
+            IsContextPageRotated = pageBox.Rotation != 0;
 
             var point = PageGeometry.ToPageQuad(
                 new PdfSearchRect(normalizedX, normalizedY, 0, 0),
-                page.WidthPoints,
-                page.HeightPoints,
-                rotation);
+                pageBox);
 
             var markup = await GetMarkupAsync(pageNumber);
             var hit = markup.LastOrDefault(candidate => HitTest(candidate, point.Left, point.Top));
@@ -1746,17 +1745,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _markupCacheVersion++;
     }
 
-    private async Task<int> GetRotationAsync(int pageNumber)
+    private async Task<PdfPageBox> GetPageGeometryAsync(int pageNumber)
     {
-        if (_rotationCache.TryGetValue(pageNumber, out var cached))
+        if (_pageBoxCache.TryGetValue(pageNumber, out var cached))
         {
             return cached;
         }
 
-        var rotation = await _documentService.GetPageRotationAsync(FilePath, pageNumber);
-        _rotationCache[pageNumber] = rotation;
-        return rotation;
+        var geometry = await _documentService.GetPageGeometryAsync(FilePath, pageNumber);
+        _pageBoxCache[pageNumber] = geometry;
+        return geometry;
     }
+
+    private async Task<int> GetRotationAsync(int pageNumber) =>
+        (await GetPageGeometryAsync(pageNumber)).Rotation;
 
     private async Task<IReadOnlyList<PdfMarkup>> GetMarkupAsync(int pageNumber)
     {
@@ -1923,12 +1925,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         try
         {
-            var rotation = await GetRotationAsync(pageNumber);
+            var pageBox = await GetPageGeometryAsync(pageNumber);
             var point = PageGeometry.ToPageQuad(
                 new PdfSearchRect(normalizedX, normalizedY, 0, 0),
-                page.WidthPoints,
-                page.HeightPoints,
-                rotation);
+                pageBox);
 
             var removed = await _documentService.RemoveMarkupAtAsync(FilePath, pageNumber, point.Left, point.Top);
             if (removed.Count == 0)
@@ -1981,13 +1981,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         try
         {
-            var rotation = await _documentService.GetPageRotationAsync(FilePath, pageNumber);
+            var pageBox = await GetPageGeometryAsync(pageNumber);
             var converted = points
                 .Select(point => PageGeometry.ToPageQuad(
                     new PdfSearchRect(point.X, point.Y, 0, 0),
-                    page.WidthPoints,
-                    page.HeightPoints,
-                    rotation))
+                    pageBox))
                 .Select(quad => new PdfPoint(quad.Left, quad.Top))
                 .ToList();
 
@@ -2048,12 +2046,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 return false;
             }
 
-            var rotation = await _documentService.GetPageRotationAsync(FilePath, pageNumber);
+            var pageBox = await GetPageGeometryAsync(pageNumber);
             var point = PageGeometry.ToPageQuad(
                 new PdfSearchRect(normalizedX, normalizedY, 0, 0),
-                page.WidthPoints,
-                page.HeightPoints,
-                rotation);
+                pageBox);
 
             var note = new PdfNote(pageNumber, new PdfPoint(point.Left, point.Top), text.Trim());
             await AddNoteAsync(note);
@@ -2261,12 +2257,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         try
         {
-            var rotation = await GetRotationAsync(pageNumber);
+            var pageBox = await GetPageGeometryAsync(pageNumber);
             var bounds = PageGeometry.ToPageQuad(
                 displayBounds,
-                page.WidthPoints,
-                page.HeightPoints,
-                rotation);
+                pageBox);
             var (red, green, blue) = (TextColor.Red, TextColor.Green, TextColor.Blue);
 
             if (ReeditTarget is { } existing)
@@ -2430,17 +2424,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        var rotation = await GetRotationAsync(pageNumber);
-        if (rotation != 0)
+        var pageBox = await GetPageGeometryAsync(pageNumber);
+        if (pageBox.Rotation != 0)
         {
             return null;
         }
 
         var point = PageGeometry.ToPageQuad(
             new PdfSearchRect(normalizedX, normalizedY, 0, 0),
-            page.WidthPoints,
-            page.HeightPoints,
-            rotation);
+            pageBox);
 
         foreach (var markup in await GetMarkupAsync(pageNumber))
         {
@@ -2456,9 +2448,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 freeText.Bounds.Top,
                 freeText.Bounds.Right,
                 freeText.Bounds.Bottom,
-                page.WidthPoints,
-                page.HeightPoints,
-                rotation);
+                pageBox);
 
             return new TextAnnotationHit(freeText, display);
         }
@@ -2750,12 +2740,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         try
         {
-            var rotation = await _documentService.GetPageRotationAsync(FilePath, pageNumber);
+            var pageBox = await GetPageGeometryAsync(pageNumber);
             var point = PageGeometry.ToPageQuad(
                 new PdfSearchRect(normalizedX, normalizedY, 0, 0),
-                page.WidthPoints,
-                page.HeightPoints,
-                rotation);
+                pageBox);
 
             var removed = await _documentService.RemoveMarkupAtAsync(FilePath, pageNumber, point.Left, point.Top);
             if (removed.Count == 0)
@@ -2803,12 +2791,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         try
         {
-            var rotation = await _documentService.GetPageRotationAsync(FilePath, pageNumber);
+            var pageBox = await GetPageGeometryAsync(pageNumber);
             var point = PageGeometry.ToPageQuad(
                 new PdfSearchRect(normalizedX, normalizedY, 0, 0),
-                page.WidthPoints,
-                page.HeightPoints,
-                rotation);
+                pageBox);
 
             var notes = await _documentService.GetNotesAsync(FilePath, pageNumber);
             var hit = notes.FirstOrDefault(note =>
@@ -4738,7 +4724,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         // The caches are keyed by page number, so they cannot outlive the document.
         InvalidateMarkupCache();
-        _rotationCache.Clear();
+        _pageBoxCache.Clear();
         AbandonTextMode();
         CancelSafely(_annotationsCancellation);
         _annotationsCancellation = null;

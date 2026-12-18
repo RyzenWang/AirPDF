@@ -26,7 +26,13 @@ public static class PdfTextPageBuilder
         IReadOnlyList<PdfTextChar> chars,
         double pageWidth,
         double pageHeight,
-        int rotation)
+        int rotation) =>
+        Build(pageNumber, chars, PdfPageBox.FromSize(pageWidth, pageHeight, rotation));
+
+    public static PdfTextPage Build(
+        int pageNumber,
+        IReadOnlyList<PdfTextChar> chars,
+        PdfPageBox pageBox)
     {
         var words = new List<PdfTextWord>();
         var current = new StringBuilder();
@@ -41,7 +47,7 @@ public static class PdfTextPageBuilder
                 return;
             }
 
-            var bounds = PageGeometry.ToDisplayRect(left, top, right, bottom, pageWidth, pageHeight, rotation);
+            var bounds = PageGeometry.ToDisplayRect(left, top, right, bottom, pageBox);
             if (bounds.Width > 0.0001 && bounds.Height > 0.0001)
             {
                 words.Add(new PdfTextWord
@@ -95,9 +101,7 @@ public static class PdfTextPageBuilder
                     item.Top,
                     item.Right,
                     item.Bottom,
-                    pageWidth,
-                    pageHeight,
-                    rotation)));
+                    pageBox)));
 
             current.Append(item.Text);
             previous = item;

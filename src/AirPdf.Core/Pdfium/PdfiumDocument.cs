@@ -146,6 +146,27 @@ public sealed partial class PdfiumDocument : IDisposable
     }
 
     /// <summary>
+    /// The page's visible box in unrotated PDF user space plus its rotation. The box origin is
+    /// not necessarily zero; annotations and text coordinates stay in that same user space.
+    /// </summary>
+    public PdfPageBox GetPageGeometry(int pageNumber)
+    {
+        ThrowIfDisposed();
+
+        var page = LoadPageOrThrow(pageNumber);
+        try
+        {
+            return ReadPageBox(page) ?? throw new PdfDocumentException(
+                PdfFailure.Corrupt,
+                $"Page {pageNumber} has no readable bounding box.");
+        }
+        finally
+        {
+            PdfiumNative.ClosePage(page);
+        }
+    }
+
+    /// <summary>
     /// Renders one page at <paramref name="pixelWidth"/>, keeping the aspect ratio. The
     /// caller owns the returned bitmap.
     /// </summary>
@@ -216,7 +237,8 @@ public sealed partial class PdfiumDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// Rotated pages are handled: annotation bounds arrive in unrotated page space and are
-    /// mapped with <see cref="PageGeometry"/>.
+    /// mapped with <see cref="PageGeometry"/>. The page box origin is part of that mapping;
+    /// a crop box's lower-left corner is not always (0,0).
     /// Links never throw — a malformed annotation dictionary must not break a page.
     /// </remarks>
     public IReadOnlyList<PdfLink> GetLinks(int pageNumber)
@@ -231,18 +253,11 @@ public sealed partial class PdfiumDocument : IDisposable
 
         try
         {
-            // PDFium already applies /Rotate to the page box it reports, while link
-            // rectangles come back in the page's own unrotated space, so the box has to be
-            // turned back before the transform is applied.
-            var box = ReadUnrotatedBox(page);
-            if (box is not { } pageBox)
+            var pageBox = ReadPageBox(page);
+            if (pageBox is not { } box)
             {
                 return [];
             }
-
-            var pageWidth = pageBox.Width;
-            var pageHeight = pageBox.Height;
-            var rotation = pageBox.Rotation;
 
             var links = new List<PdfLink>();
             var position = 0;
@@ -259,9 +274,7 @@ public sealed partial class PdfiumDocument : IDisposable
                     rect.Top,
                     rect.Right,
                     rect.Bottom,
-                    pageWidth,
-                    pageHeight,
-                    rotation);
+                    box);
 
                 if (bounds.Width <= 0.0001 || bounds.Height <= 0.0001)
                 {
@@ -293,13 +306,26 @@ public sealed partial class PdfiumDocument : IDisposable
     }
 
     /// <summary>
-    /// The page's own box (before <c>/Rotate</c>) plus the rotation in degrees. PDFium
-    /// reports the page box already rotated, so quarter turns are swapped back here; callers
-    /// then map content-space rectangles with <see cref="PageGeometry"/>.
+    /// The page's visible box (before <c>/Rotate</c>) plus the rotation in degrees.
+    /// <c>FPDF_GetPageBoundingBox</c> reports the intersection of the media and crop boxes in
+    /// unrotated page space, which preserves the crop origin columns and links use. If that
+    /// call fails on a malformed page, fall back to PDFium's rotated page size at the origin.
     /// </summary>
-    private (double Width, double Height, int Rotation)? ReadUnrotatedBox(IntPtr page)
+    private PdfPageBox? ReadPageBox(IntPtr page)
     {
         var quarters = ((PdfiumNative.GetPageRotation(page) % 4) + 4) % 4;
+
+        if (PdfiumNative.GetPageBoundingBox(page, out var rect) != 0)
+        {
+            var left = Math.Min(rect.Left, rect.Right);
+            var right = Math.Max(rect.Left, rect.Right);
+            var bottom = Math.Min(rect.Bottom, rect.Top);
+            var top = Math.Max(rect.Bottom, rect.Top);
+            if (right > left && top > bottom)
+            {
+                return new PdfPageBox(left, bottom, right, top, quarters * 90);
+            }
+        }
 
         var displayWidth = PdfiumNative.GetPageWidthF(page);
         var displayHeight = PdfiumNative.GetPageHeightF(page);
@@ -308,9 +334,9 @@ public sealed partial class PdfiumDocument : IDisposable
             return null;
         }
 
-        return quarters is 1 or 3
-            ? (displayHeight, displayWidth, quarters * 90)
-            : (displayWidth, displayHeight, quarters * 90);
+        var width = quarters is 1 or 3 ? displayHeight : displayWidth;
+        var height = quarters is 1 or 3 ? displayWidth : displayHeight;
+        return PdfPageBox.FromSize(width, height, quarters * 90);
     }
 
     /// <summary>
@@ -332,7 +358,7 @@ public sealed partial class PdfiumDocument : IDisposable
         var textPage = IntPtr.Zero;
         try
         {
-            if (ReadUnrotatedBox(page) is not { } box)
+            if (ReadPageBox(page) is not { } box)
             {
                 return new PdfTextPage { PageNumber = pageNumber, Words = [] };
             }
@@ -379,7 +405,7 @@ public sealed partial class PdfiumDocument : IDisposable
                     PdfiumText.GetFontSize(textPage, index)));
             }
 
-            return PdfTextPageBuilder.Build(pageNumber, chars, box.Width, box.Height, box.Rotation);
+            return PdfTextPageBuilder.Build(pageNumber, chars, box);
         }
         catch
         {

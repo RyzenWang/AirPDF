@@ -1432,6 +1432,160 @@ public sealed class EndToEndTests : IDisposable
         Assert.False(document.IsEraserMode);
     }
 
+    /// <summary>
+    /// The tool cursor must follow a shortcut or menu command immediately. Waiting for another
+    /// PointerMoved left the ordinary arrow underneath a stationary pointer even though the
+    /// tool was already active.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task ToolCursors_FollowModeChangesWithoutMovingTheMouse()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 0 && document.Pages[0].Image is not null);
+        var view = _window.GetVisualDescendants().OfType<PdfPageView>().First(candidate => candidate.Bounds.Width > 1);
+        var center = view.TranslatePoint(new Point(view.Bounds.Width / 2, view.Bounds.Height / 2), _window)!.Value;
+        _window.MouseMove(center);
+        await Task.Delay(50);
+        Assert.True(IsDefaultCursor(_window.Cursor));
+        Assert.True(IsDefaultCursor(PointerOverCursor()));
+
+        _window.KeyPressQwerty(PhysicalKey.K, RawInputModifiers.Control | RawInputModifiers.Shift);
+        await WaitAsync(() => document.IsInkMode);
+        await Task.Delay(50);
+        var penCursor = _window.Cursor;
+        Assert.False(
+            IsDefaultCursor(penCursor),
+            "the pen cursor was not applied after the keyboard toggle");
+        Assert.False(
+            IsDefaultCursor(PointerOverCursor()),
+            "the pointer-over control did not receive the pen cursor");
+        Assert.Same(penCursor, PointerOverCursor());
+
+        document.ToggleEraserModeCommand.Execute(null);
+        await WaitAsync(() => document.IsEraserMode);
+        await Task.Delay(50);
+        var eraserCursor = _window.Cursor;
+        Assert.False(IsDefaultCursor(eraserCursor), "the eraser cursor was not applied");
+        Assert.NotSame(penCursor, eraserCursor);
+        Assert.Same(eraserCursor, PointerOverCursor());
+
+        document.ToggleEraserModeCommand.Execute(null);
+        await WaitAsync(() => !document.IsEraserMode);
+        await Task.Delay(50);
+        Assert.True(IsDefaultCursor(_window.Cursor), "leaving the tool did not restore the pointer");
+        Assert.True(IsDefaultCursor(PointerOverCursor()), "the pointer-over control kept the eraser cursor");
+    }
+
+    /// <summary>
+    /// Each tab owns its mode, so switching tabs has to recompute the cursor from the newly
+    /// active tab without requiring the mouse to move first.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task ToolCursors_FollowTheActiveTabWithoutWaitingForPointerMovement()
+    {
+        var first = await OpenSampleAsync();
+        await WaitAsync(() => first.Pages.Count > 0 && first.Pages[0].Image is not null);
+        var view = _window.GetVisualDescendants().OfType<PdfPageView>().First(candidate => candidate.Bounds.Width > 1);
+        var center = view.TranslatePoint(new Point(view.Bounds.Width / 2, view.Bounds.Height / 2), _window)!.Value;
+        _window.MouseMove(center);
+        await Task.Delay(50);
+
+        first.ToggleEraserModeCommand.Execute(null);
+        await WaitAsync(() => first.IsEraserMode);
+        await Task.Delay(50);
+        var firstEraser = _window.Cursor;
+        Assert.False(IsDefaultCursor(firstEraser));
+        Assert.Same(firstEraser, PointerOverCursor());
+
+        _window.KeyPressQwerty(PhysicalKey.T, RawInputModifiers.Control);
+        await WaitAsync(() => !ReferenceEquals(_window.DataContext, first));
+        await Task.Delay(100);
+        var second = Assert.IsType<MainWindowViewModel>(_window.DataContext);
+        Assert.True(IsDefaultCursor(_window.Cursor), "the new empty tab inherited the old tool cursor");
+        Assert.True(IsDefaultCursor(PointerOverCursor()));
+
+        var secondPath = Path.Combine(_settingsDirectory, "sample-second.pdf");
+        Directory.CreateDirectory(_settingsDirectory);
+        File.Copy(SamplePath, secondPath);
+        await second.OpenPathAsync(secondPath);
+        await WaitAsync(() => second.Pages.Count > 0 && second.Pages[0].Image is not null);
+        await Task.Delay(150);
+
+        _window.KeyPressQwerty(PhysicalKey.K, RawInputModifiers.Control | RawInputModifiers.Shift);
+        await WaitAsync(() => second.IsInkMode);
+        await Task.Delay(50);
+        var secondPen = _window.Cursor;
+        Assert.False(IsDefaultCursor(secondPen), "the new tab did not show the pen cursor");
+        Assert.NotSame(firstEraser, secondPen);
+        Assert.Same(secondPen, PointerOverCursor());
+
+        var tabList = _window.FindControl<ListBox>("TabList")!;
+        tabList.SelectedItem = first;
+        await WaitAsync(() => ReferenceEquals(_window.DataContext, first));
+        await Task.Delay(100);
+        Assert.False(IsDefaultCursor(_window.Cursor), "returning to the old tab lost its eraser cursor");
+        Assert.NotSame(secondPen, _window.Cursor);
+        Assert.Same(_window.Cursor, PointerOverCursor());
+
+        tabList.SelectedItem = second;
+        await WaitAsync(() => ReferenceEquals(_window.DataContext, second));
+        await Task.Delay(100);
+        Assert.False(IsDefaultCursor(_window.Cursor), "returning to the pen tab lost its cursor");
+        Assert.NotSame(firstEraser, _window.Cursor);
+        Assert.Same(_window.Cursor, PointerOverCursor());
+    }
+
+    [AvaloniaFact]
+    public async Task ToolCursors_StayOnTopOfLinksAndReturnToHandAfterLeavingToolMode()
+    {
+        var document = await OpenAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "links.pdf"));
+        await WaitAsync(() => document.Pages.Count > 0 && document.Pages[0].Image is not null);
+        await document.EnsureLinksAsync(1);
+        await WaitAsync(() => document.Pages[0].Links.Count > 0);
+
+        PdfPageView? view = null;
+        await WaitAsync(() =>
+        {
+            view = _window.GetVisualDescendants().OfType<PdfPageView>()
+                .FirstOrDefault(candidate =>
+                    ReferenceEquals(candidate.DataContext, document.Pages[0]) && candidate.Bounds.Width > 1);
+            return view is not null;
+        });
+        Assert.NotNull(view);
+
+        var link = document.Pages[0].Links[0];
+        var local = new Point(
+            (link.Bounds.X + (link.Bounds.Width / 2)) * view!.Bounds.Width,
+            (link.Bounds.Y + (link.Bounds.Height / 2)) * view.Bounds.Height);
+        var point = view.TranslatePoint(local, _window);
+        Assert.NotNull(point);
+
+        _window.MouseMove(point!.Value);
+        await Task.Delay(50);
+        var handCursor = _window.Cursor;
+        Assert.False(IsDefaultCursor(handCursor), "hovering a link did not show the hand cursor");
+        Assert.Same(handCursor, PointerOverCursor());
+
+        _window.KeyPressQwerty(PhysicalKey.K, RawInputModifiers.Control | RawInputModifiers.Shift);
+        await WaitAsync(() => document.IsInkMode);
+        await Task.Delay(50);
+        var penCursor = _window.Cursor;
+        Assert.False(IsDefaultCursor(penCursor), "entering pen mode over a link did not show the pen");
+        Assert.NotSame(handCursor, penCursor);
+        Assert.Same(penCursor, PointerOverCursor());
+
+        _window.MouseMove(point.Value);
+        await Task.Delay(50);
+        Assert.Same(penCursor, _window.Cursor);
+        Assert.Same(penCursor, PointerOverCursor());
+
+        document.ToggleInkModeCommand.Execute(null);
+        await WaitAsync(() => !document.IsInkMode);
+        await Task.Delay(50);
+        Assert.Same(handCursor, _window.Cursor);
+        Assert.Same(handCursor, PointerOverCursor());
+    }
+
     [AvaloniaFact]
     public async Task DiagnosticShortcut_WritesAProbeBlockOnDemand()
     {
@@ -1800,6 +1954,12 @@ public sealed class EndToEndTests : IDisposable
             return point!.Value;
         }
     }
+
+    private static bool IsDefaultCursor(Cursor? cursor) =>
+        cursor is null || ReferenceEquals(cursor, Cursor.Default);
+
+    private Cursor? PointerOverCursor() =>
+        (((IInputRoot)_window).PointerOverElement as InputElement)?.Cursor;
 
     /// <summary>True when a rendered page carries anything other than paper white.</summary>
     private static bool HasInk(Avalonia.Media.Imaging.WriteableBitmap bitmap)

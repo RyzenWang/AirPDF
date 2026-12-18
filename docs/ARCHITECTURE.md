@@ -238,9 +238,11 @@ the shell: `Launch` and remote `GoTo` actions are ignored on purpose, so a docum
 cannot start a program.
 
 Rotated pages report links too. PDFium returns annotation bounds in the page's unrotated space,
-so `GetLinks` reads the page box and `/Rotate`, maps each rectangle through `PageGeometry`, and
-normalizes it exactly like a search rectangle. The rotated-page tests check each quarter turn
-against pixels rather than trusted arithmetic.
+so `GetLinks` reads the visible page box and `/Rotate`, maps each rectangle through
+`PageGeometry`, and normalizes it exactly like a search rectangle. The box carries its own
+origin: a crop box may start at `(54, 72)` instead of `(0, 0)`, and both the text layer and
+`PdfPageBox`-based annotation mappings have to subtract or add that origin. The rotated and
+cropped-page tests check each quarter turn against pixels rather than trusted arithmetic.
 
 ## Text selection
 
@@ -335,13 +337,14 @@ Two things make this less trivial than it sounds:
 
 - **Page space versus display space.** Selections are stored normalized, with the origin at the
   top-left, because that is what the overlays draw. Annotations are written in page space: points,
-  origin bottom-left, Y up. `PageGeometry.ToPageQuad` is the exact inverse of the mapping that
-  produced the selection, including `/Rotate`, and its test round-trips through the forward
-  function for every quarter turn. Getting the direction wrong flips every highlight vertically
-  and looks like a rendering bug.
-- **Rotation is read per page, on demand.** Opening a document deliberately does not read
-  `/Rotate` for every page: doing so cost 45 s of a 55 s open on a 9,277-page file. The highlight
-  path asks only for the pages the selection touches.
+  origin bottom-left, Y up. `PdfPageBox` carries the visible media/crop-box intersection,
+  including its origin, and `/Rotate`. `PageGeometry.ToPageQuad` is the exact inverse of the
+  mapping that produced the selection, and its test round-trips through the forward function for
+  every quarter turn on zero and non-zero origins. Getting this wrong shifts annotations by the
+  crop origin on documents whose visible box is not anchored at `(0,0)`.
+- **Box and rotation are read per page, on demand.** Opening a document deliberately does not
+  read them for every page: doing so cost 45 s of a 55 s open on a 9,277-page file. The geometry
+  is cached per page and the highlight path asks only for the pages the selection touches.
 
 `PdfDocumentService.AddHighlightAsync` and `SaveCopyAsync` take the render gate like every other
 PDFium call, but unlike rendering they refuse to fall back to a throwaway handle. A render can

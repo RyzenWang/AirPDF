@@ -8,7 +8,8 @@ namespace AirPdf.Core.Models;
 /// Two coordinate systems meet here:
 /// <list type="bullet">
 /// <item>PDF page space: origin bottom-left, Y increasing upwards, before <c>/Rotate</c>.
-/// PDFium reports link annotation rectangles in it.</item>
+/// PDFium reports link, text and annotation rectangles in it. A page's visible box need not
+/// start at the origin, so callers with a non-zero crop box must pass its origin too.</item>
 /// <item>Display space: origin top-left, Y increasing downwards, normalized to 0..1, after
 /// <c>/Rotate</c> has been applied and with width and height swapped for quarter turns.</item>
 /// </list>
@@ -69,6 +70,32 @@ public static class PageGeometry
     }
 
     /// <summary>
+    /// Maps a page-space rectangle onto the normalized display rectangle, accounting for a
+    /// page box whose lower-left corner is not at the origin.
+    /// </summary>
+    public static PdfSearchRect ToDisplayRect(
+        double left,
+        double top,
+        double right,
+        double bottom,
+        PdfPageBox pageBox)
+    {
+        if (pageBox.Width <= 0 || pageBox.Height <= 0)
+        {
+            return default;
+        }
+
+        return ToDisplayRect(
+            left - pageBox.Left,
+            top - pageBox.Bottom,
+            right - pageBox.Left,
+            bottom - pageBox.Bottom,
+            pageBox.Width,
+            pageBox.Height,
+            pageBox.Rotation);
+    }
+
+    /// <summary>
     /// The inverse of <see cref="ToDisplayRect"/>: turns a normalized display rectangle back into
     /// page space, which is where annotations are written.
     /// </summary>
@@ -109,6 +136,27 @@ public static class PageGeometry
             Math.Max(u0, u1),
             bottom);
     }
+
+    /// <summary>
+    /// The inverse of <see cref="ToDisplayRect(double, double, double, double, PdfPageBox)"/>.
+    /// Adds the page box origin back so the quad is in the unshifted page space PDFium
+    /// annotations use.
+    /// </summary>
+    public static PdfQuad ToPageQuad(PdfSearchRect display, PdfPageBox pageBox)
+    {
+        if (pageBox.Width <= 0 || pageBox.Height <= 0)
+        {
+            return default;
+        }
+
+        var local = ToPageQuad(display, pageBox.Width, pageBox.Height, pageBox.Rotation);
+        return new PdfQuad(
+            local.Left + pageBox.Left,
+            local.Top + pageBox.Bottom,
+            local.Right + pageBox.Left,
+            local.Bottom + pageBox.Bottom);
+    }
+
     /// <summary>Reduces a <c>/Rotate</c> value to 0, 90, 180, or 270.</summary>
     public static int NormalizeRotation(int rotation)
     {

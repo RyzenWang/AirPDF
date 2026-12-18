@@ -70,6 +70,9 @@ public partial class MainWindow : Window
     private bool _selectionMoved;
     private bool _restoringDocument;
     private bool _linkCursorActive;
+    private bool _pointerOverPage;
+    private bool _textCursorHidden;
+    private Point? _lastPointerPosition;
     private bool _closeConfirmed;
     private bool _closePromptInProgress;
     private PixelPoint? _pendingPosition;
@@ -272,6 +275,7 @@ public partial class MainWindow : Window
         HookViewModel(tab);
         ApplyPageTemplate();
         SyncTabSelection();
+        RefreshPointerCursor();
 
         if (WindowState == WindowState.FullScreen)
         {
@@ -318,6 +322,7 @@ public partial class MainWindow : Window
                 RebuildPageLayout();
                 ScrollToReadingPosition(position.Page, position.PageOffset);
                 UpdateThumbnailSelection();
+                RefreshPointerCursorAfterContextChange();
 
                 // ApplyScrollOffset clears the flag after its own delay; do it again so a
                 // tab with no pages (or a failed restore) cannot leave sync frozen.
@@ -382,6 +387,19 @@ public partial class MainWindow : Window
             // forever on a very long document when the toolbar's margin changes the layout.
             DispatcherTimer.RunOnce(PositionSelectionToolbar, TimeSpan.FromMilliseconds(80));
             DispatcherTimer.RunOnce(PositionSelectionToolbar, TimeSpan.FromMilliseconds(240));
+        }
+        else if (e.PropertyName is nameof(MainWindowViewModel.IsInkMode) or nameof(MainWindowViewModel.IsEraserMode))
+        {
+            // A keyboard toggle can change the tool while the pointer is resting on a page.
+            // Recompute now instead of waiting for the next pointer movement.
+            _linkCursorActive = false;
+            RefreshPointerCursor();
+            if (!_viewModel.IsInkMode &&
+                !_viewModel.IsEraserMode &&
+                _lastPointerPosition is { } position)
+            {
+                UpdateLinkCursor(position);
+            }
         }
         else if (e.PropertyName == nameof(MainWindowViewModel.IsTextOverlayVisible) &&
                  !_viewModel.IsTextOverlayVisible)
@@ -1717,6 +1735,15 @@ public partial class MainWindow : Window
             }
 
             UpdateThumbnailSelection();
+            Dispatcher.UIThread.Post(
+                () =>
+                {
+                    if (ReferenceEquals(_viewModel, viewModel))
+                    {
+                        RefreshPointerCursorAfterContextChange();
+                    }
+                },
+                DispatcherPriority.Background);
             DispatcherTimer.RunOnce(() => _restoringDocument = false, TimeSpan.FromMilliseconds(300));
         }, DispatcherPriority.Loaded);
     }
@@ -2893,6 +2920,14 @@ public partial class MainWindow : Window
 
     private void UpdateLinkCursor(Point windowPoint)
     {
+        if (_viewModel.IsInkMode || _viewModel.IsEraserMode)
+        {
+            // The pen and eraser own the pointer wherever the page is. Link hover must not
+            // replace their icon in the middle of a stroke.
+            _linkCursorActive = false;
+            return;
+        }
+
         PdfLink? link = null;
 
         if (_viewModel.IsDocumentOpen && FindPageViewAt(windowPoint) is { } pageView &&
@@ -2904,14 +2939,8 @@ public partial class MainWindow : Window
                 local.Y / Math.Max(1, pageView.Bounds.Height));
         }
 
-        var active = link is not null;
-        if (active == _linkCursorActive)
-        {
-            return;
-        }
-
-        _linkCursorActive = active;
-        Cursor = active ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
+        _linkCursorActive = link is not null;
+        RefreshPointerCursor();
     }
 
     private async Task EraseAsync(int pageNumber, double x, double y)
@@ -2928,6 +2957,7 @@ public partial class MainWindow : Window
 
     private Cursor? _penCursor;
     private Cursor? _eraserCursor;
+    private Cursor? _handCursor;
 
     /// <summary>
     /// Builds a cursor from one of the tool icons. A bitmap cursor is set once when the pointer
@@ -2961,11 +2991,24 @@ public partial class MainWindow : Window
     /// </summary>
     private void UpdateToolCursor(PointerEventArgs e)
     {
-        var drawing = _viewModel.IsInkMode || _viewModel.IsEraserMode;
-        var overPage = drawing && FindPageView(e.Source) is { DataContext: PageViewModel };
+        _lastPointerPosition = e.GetPosition(this);
+        _pointerOverPage = FindPageView(e.Source) is { DataContext: PageViewModel };
+        RefreshPointerCursor();
+    }
 
+    /// <summary>
+    /// Applies the cursor for the current tool and pointer location. Apart from pointer moves,
+    /// this also runs when the mode or active tab changes while the pointer is stationary.
+    /// </summary>
+    private void RefreshPointerCursor()
+    {
+        var drawing = _viewModel.IsInkMode || _viewModel.IsEraserMode;
         Cursor wanted;
-        if (overPage)
+        if (_textCursorHidden)
+        {
+            wanted = HiddenCursor;
+        }
+        else if (drawing && _pointerOverPage)
         {
             try
             {
@@ -2980,6 +3023,11 @@ public partial class MainWindow : Window
                 wanted = new Cursor(StandardCursorType.Cross);
             }
         }
+        else if (!drawing && _linkCursorActive)
+        {
+            _handCursor ??= new Cursor(StandardCursorType.Hand);
+            wanted = _handCursor;
+        }
         else
         {
             wanted = Cursor.Default;
@@ -2988,6 +3036,33 @@ public partial class MainWindow : Window
         if (!ReferenceEquals(Cursor, wanted))
         {
             Cursor = wanted;
+        }
+
+        // Avalonia's TopLevel applies the Cursor property of PointerOverElement, not the
+        // window's Cursor directly. PagesList already owns the text-mode cursor and its local
+        // value blocks inheritance from the window, so update it alongside the window.
+        if (!ReferenceEquals(PagesList.Cursor, wanted))
+        {
+            PagesList.Cursor = wanted;
+        }
+    }
+
+    /// <summary>
+    /// Re-evaluates what sits under the last known pointer position after the page layout has
+    /// changed for a new tab or a newly opened document.
+    /// </summary>
+    private void RefreshPointerCursorAfterContextChange()
+    {
+        _linkCursorActive = false;
+        _pointerOverPage = _lastPointerPosition is { } position &&
+                           FindPageViewAt(position) is { DataContext: PageViewModel };
+        RefreshPointerCursor();
+
+        if (!_viewModel.IsInkMode &&
+            !_viewModel.IsEraserMode &&
+            _lastPointerPosition is { } cursorPoint)
+        {
+            UpdateLinkCursor(cursorPoint);
         }
     }
 
@@ -3810,13 +3885,8 @@ public partial class MainWindow : Window
     /// <summary>In text mode the ghost is the cursor, so the arrow gets out of the way.</summary>
     private void UpdateTextCursor(bool overPage)
     {
-        var wanted = overPage && _viewModel.IsTextMode && !IsTextDraftOpen
-            ? HiddenCursor
-            : null;
-        if (!ReferenceEquals(PagesList.Cursor, wanted))
-        {
-            PagesList.Cursor = wanted;
-        }
+        _textCursorHidden = overPage && _viewModel.IsTextMode && !IsTextDraftOpen;
+        RefreshPointerCursor();
     }
 
     private async Task BeginTextAtAsync(PdfPageView pageView, Point inPage)

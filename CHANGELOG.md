@@ -4,6 +4,17 @@ All notable changes to AirPDF are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning once it reaches 1.0.
 
+## [Unreleased]
+
+### Fixed
+
+- Page-space conversions now include the origin of the visible media/crop box. Text selection,
+  links and every annotation type stay aligned on documents whose crop box is not anchored at
+  `(0, 0)`; rotated pages keep their existing quarter-turn mapping.
+- Pen and eraser cursors now refresh when the mode or active tab changes while the pointer is
+  stationary, and link hover no longer replaces the tool cursor. Switching tabs therefore keeps
+  each tab's pen or eraser icon until that mode is actually turned off.
+
 ## [0.9.7] - 2026-12-18
 
 ### Added

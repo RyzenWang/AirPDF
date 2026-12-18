@@ -31,18 +31,34 @@ internal static class RotatedPdfFixture
 
     public const double BlockBottom = 240;
 
-    public static byte[] Create(int rotation)
+    // A crop box inset from every edge of the media box. Its non-zero origin exercises the
+    // coordinate shift that ordinary [0 0 width height] page boxes never reach.
+    public const double CropLeft = 10;
+
+    public const double CropBottom = 20;
+
+    public const double CropRight = 190;
+
+    public const double CropTop = 280;
+
+    public static byte[] Create(int rotation, bool cropped = false)
     {
         var content =
             "q 0 0 0 rg 20 240 100 30 re f Q\n" +
             "BT /F1 24 Tf 20 100 Td (ROTATED) Tj ET\n";
+
+        var pageBox = "/MediaBox [0 0 200 300] ";
+        if (cropped)
+        {
+            pageBox += $"/CropBox [{CropLeft} {CropBottom} {CropRight} {CropTop}] ";
+        }
 
         var objects = new List<string>
         {
             // 1 catalog, 2 pages, 3 page, 4 font, 5 link annotation, 6 content stream
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] " +
+            "<< /Type /Page /Parent 2 0 R " + pageBox +
                 $"/Rotate {rotation} /Annots [5 0 R] /Contents 6 0 R " +
                 "/Resources << /Font << /F1 4 0 R >> >> >>",
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",

@@ -385,6 +385,38 @@ public sealed class PdfDocumentService : IDisposable
             },
             cancellationToken);
     }
+
+    /// <summary>
+    /// The page's visible box in unrotated PDF user space plus its rotation. Coordinates of
+    /// text, links, and annotations all use this box; its origin is not necessarily (0,0).
+    /// </summary>
+    public Task<PdfPageBox> GetPageGeometryAsync(
+        string filePath,
+        int pageNumber,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageNumber, 1);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var fullPath = NormalizePath(filePath);
+
+        return Task.Run(
+            async () =>
+            {
+                await RenderGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return ResidentSession(fullPath).GetPageGeometry(pageNumber);
+                }
+                finally
+                {
+                    RenderGate.Release();
+                }
+            },
+            cancellationToken);
+    }
+
     /// <summary>Subtype of one annotation, 9 for a highlight, for verification.</summary>
     public Task<int> GetAnnotationSubtypeAsync(
         string filePath,

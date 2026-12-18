@@ -198,6 +198,13 @@ internal static partial class PdfiumNative
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, EntryPoint = "FPDF_GetPageHeightF")]
     internal static extern float GetPageHeightF(IntPtr page);
 
+    /// <summary>
+    /// The intersection of the page's media and crop boxes in unrotated page space. The
+    /// returned rectangle uses PDFium's <c>FS_RECTF</c> field order and is not rotated.
+    /// </summary>
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, EntryPoint = "FPDF_GetPageBoundingBox")]
+    internal static extern int GetPageBoundingBox(IntPtr page, out RectF rect);
+
     /// <summary>Returns the page's <c>/Rotate</c> in quarter turns (0-3).</summary>
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, EntryPoint = "FPDFPage_GetRotation")]
     internal static extern int GetPageRotation(IntPtr page);
