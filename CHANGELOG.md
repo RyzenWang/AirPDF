@@ -4,6 +4,40 @@ All notable changes to AirPDF are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning once it reaches 1.0.
 
+## [Unreleased]
+
+### Added
+
+- Presentation playback. The new play button in the toolbar, or `F5`, starts a full-screen,
+  single-page show from the current page. Pages dwell for 2 seconds by default, measured after
+  the page settles; the 320 ms push/fade transition is extra. The floating dock shows a
+  countdown ring, pause/resume, manual page controls, and an interval picker with 2, 5, 10
+  and 15 second options. It hides after 2.4 seconds of pointer inactivity while playing
+  (the first-entry key hint fades after 4.2 seconds) and comes back on pointer movement or a
+  key press. `Space` pauses or resumes, arrow keys turn pages, and `Esc` or `F11` leaves the
+  show. The last page stops playback and offers Replay from start and Exit instead of
+  looping. Reader zoom, window state and chrome are restored on exit, and the reader lands
+  on the page that was showing when the show ended. The transition is skipped when the OS
+  requests reduced motion. The toolbar also tightens its icon rhythm at narrow window widths
+  so the new button fits alongside the existing controls.
+- A labelled **More** menu (`⋯`) at the end of the right-hand toolbar group now holds Print,
+  Hide/Show sidebar, Language, Theme and Document details. The reader tools Search, OCR,
+  presentation playback and single/two-page view stay on the toolbar. Language and Theme
+  show their current value and open checked submenus to the left; the sidebar row names the
+  action it will take. Arrow keys, Tab, Enter, Left and Escape work through the menu, clicking
+  outside closes it, and keyboard focus uses an accent outline. Existing shortcuts such as
+  `Ctrl+P` are unchanged, and on home only the language and theme rows are present.
+
+### Fixed
+
+- Presentation-mode controls now use true visual centring: the keyboard-guide arrow
+  symbols and keycap labels are no longer clipped or high in their keycaps, and the
+  pause, play, page-chevron, replay, interval-chevron and check icons are centred inside
+  their buttons and circles. Non-square path icons are now scaled via a square 24-unit
+  viewbox instead of Avalonia's top-left-anchored uniform shape stretch. The toolbar's
+  presentation entry uses the same square viewbox treatment, so its play triangle sits
+  on the button's optical centre instead of leaning left.
+
 ## [0.9.6] - 2026-12-15
 
 ### Added

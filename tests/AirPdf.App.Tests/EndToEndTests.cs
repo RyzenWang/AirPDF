@@ -82,10 +82,11 @@ public sealed class EndToEndTests : IDisposable
         var document = await OpenSampleAsync();
         await WaitAsync(() => document.Pages.Count > 0);
 
-        // The print button exists only for a document on a platform that can print.
-        var printButton = _window.FindControl<Button>("PrintButton");
-        Assert.NotNull(printButton);
-        Assert.True(printButton!.IsVisible);
+        // Printing lives in the More menu and is enabled only for a document on a
+        // platform that can print; the Ctrl+P shortcut is unchanged.
+        var printItem = _window.FindControl<Button>("MorePrintItem");
+        Assert.NotNull(printItem);
+        Assert.True(printItem!.IsVisible);
 
         _window.KeyPressQwerty(PhysicalKey.P, RawInputModifiers.Control);
 
@@ -325,8 +326,425 @@ public sealed class EndToEndTests : IDisposable
         Assert.True(sidebar.IsVisible);
         Assert.True(
             Math.Abs(page.DisplayWidth - widthBeforeReading) < 1,
-            $"width before={widthBeforeReading:F2} zoom before={zoomBeforeReading:F3}, " +
-            $"width after={page.DisplayWidth:F2} zoom after={document.Zoom:F3}");
+             $"width before={widthBeforeReading:F2} zoom before={zoomBeforeReading:F3}, " +
+             $"width after={page.DisplayWidth:F2} zoom after={document.Zoom:F3}");
+    }
+
+    [AvaloniaFact]
+    public async Task Presentation_FromCurrentPage_AutoAdvancesPausesAndEndsWithReplay()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 0);
+        document.NavigateToPage(2);
+        await WaitAsync(() => document.CurrentPage == 2);
+        if (!document.IsSidebarShown)
+        {
+            document.ToggleSidebarCommand.Execute(null);
+            await WaitAsync(() => document.IsSidebarShown, 2_000);
+        }
+
+        var overlay = _window.FindControl<PresentationOverlay>("PresentationOverlay");
+        var presentButton = _window.FindControl<Button>("PresentButton");
+        Assert.NotNull(overlay);
+        Assert.NotNull(presentButton);
+        Assert.True(presentButton!.IsVisible);
+
+        _window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.None);
+        await WaitAsync(() => overlay!.IsOpen && _window.WindowState == WindowState.FullScreen, 10_000);
+        Assert.True(overlay!.IsOpen);
+        Assert.Equal(PresentationStatus.Playing, overlay.Status);
+        Assert.Equal(2, overlay.CurrentPageNumber);
+        Assert.Equal(PresentationOverlay.DefaultIntervalMilliseconds, overlay.IntervalMilliseconds);
+
+        var tabStrip = _window.FindControl<Border>("TabStrip")!;
+        var toolbar = _window.FindControl<Border>("Toolbar")!;
+        var statusBar = _window.FindControl<Border>("StatusBar")!;
+        var sidebar = _window.FindControl<Border>("Sidebar")!;
+        Assert.True(document.IsReadingMode);
+        Assert.False(tabStrip.IsVisible);
+        Assert.False(toolbar.IsVisible);
+        Assert.False(statusBar.IsVisible);
+        Assert.False(sidebar.IsVisible);
+        Assert.False(_window.FindControl<Border>("FullscreenHint")!.IsVisible);
+
+        // Default two seconds per page, plus the 320 ms transition before the next dwell.
+        await WaitForPresentationPageAsync(overlay, 3, 8_000);
+        Assert.Equal(PresentationStatus.Playing, overlay.Status);
+
+        // After the initial guide, the dock hides while playback keeps going. Moving the
+        // pointer wakes it without pausing the show.
+        await WaitAsync(() => !overlay.IsDockVisible && !overlay.IsTransitioning, 6_000);
+        Assert.False(overlay.IsDockVisible);
+        Assert.Equal(PresentationStatus.Playing, overlay.Status);
+        _window.MouseMove(new Point(620, 430));
+        await WaitAsync(() => overlay.IsDockVisible, 2_000);
+        Assert.True(overlay.IsDockVisible);
+        Assert.Equal(PresentationStatus.Playing, overlay.Status);
+
+        // Pause freezes the page for longer than the interval and keeps the dock visible.
+        _window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+        await WaitAsync(() => overlay.Status == PresentationStatus.Paused, 2_000);
+        var pausedPage = overlay.CurrentPageNumber;
+        await Task.Delay(2_300);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(pausedPage, overlay.CurrentPageNumber);
+        Assert.True(overlay.IsDockVisible);
+
+        // Resume restarts the countdown from the frozen remaining time.
+        _window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+        await WaitAsync(() => overlay.Status == PresentationStatus.Playing, 2_000);
+        await WaitForPresentationPageAsync(overlay, pausedPage + 1, 8_000);
+        Assert.Equal(PresentationStatus.Playing, overlay.Status);
+
+        // A manual next page uses the same transition and restarts the full dwell.
+        var beforeManual = overlay.CurrentPageNumber;
+        _window.KeyPressQwerty(PhysicalKey.ArrowRight, RawInputModifiers.None);
+        await WaitForPresentationPageAsync(overlay, beforeManual + 1, 4_000);
+        Assert.Equal(PresentationStatus.Playing, overlay.Status);
+
+        // Opening the interval popover suspends auto-advance; choosing an option changes the
+        // dwell and closes the popup. Switch back to 2 s for the rest of the flow.
+        var speed = overlay.FindControl<Button>("SpeedButton")!;
+        var option15 = overlay.FindControl<Button>("Option15")!;
+        var pageBeforeMenu = overlay.CurrentPageNumber;
+        await ClickControlAsync(speed);
+        await WaitAsync(() => overlay.IsIntervalMenuOpen, 2_000);
+        Assert.True(overlay.IsIntervalMenuOpen);
+        await Task.Delay(1_300);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(pageBeforeMenu, overlay.CurrentPageNumber);
+        await ClickControlAsync(option15);
+        await WaitAsync(() => !overlay.IsIntervalMenuOpen, 2_000);
+        Assert.Equal(15_000, overlay.IntervalMilliseconds);
+        overlay.SetIntervalMilliseconds(PresentationOverlay.DefaultIntervalMilliseconds);
+        Assert.Equal(2_000, overlay.IntervalMilliseconds);
+
+        // Walk to the last page, then wait for its full dwell to end the show.
+        while (overlay.CurrentPageNumber < overlay.PageCount - 1)
+        {
+            var before = overlay.CurrentPageNumber;
+            overlay.Navigate(1);
+            await WaitForPresentationPageAsync(overlay, before + 1, 5_000);
+        }
+
+        overlay.Navigate(1);
+        await WaitForPresentationPageAsync(overlay, overlay.PageCount, 5_000);
+        Assert.Equal(PresentationStatus.Playing, overlay.Status);
+        await WaitAsync(() => overlay.Status == PresentationStatus.Ended, 8_000);
+        Assert.Equal(PresentationStatus.Ended, overlay.Status);
+        Assert.True(overlay.IsDockVisible);
+        Assert.False(overlay.FindControl<StackPanel>("DockPlay")!.IsVisible);
+        Assert.True(overlay.FindControl<StackPanel>("DockEnded")!.IsVisible);
+        Assert.True(overlay.FindControl<Button>("ReplayButton")!.IsEnabled);
+
+        // Space at the end state replays from page 1.
+        _window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+        await WaitForPresentationPageAsync(overlay, 1, 4_000);
+        Assert.Equal(PresentationStatus.Playing, overlay.Status);
+        Assert.True(overlay.IsDockVisible);
+
+        // Leaving restores the window/chrome and lands the normal reader on the shown page.
+        _window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        await WaitAsync(() => !overlay.IsOpen, 4_000);
+        await WaitAsync(() => _window.WindowState != WindowState.FullScreen, 4_000);
+        Assert.False(overlay.IsOpen);
+        Assert.False(document.IsReadingMode);
+        Assert.True(tabStrip.IsVisible);
+        Assert.True(toolbar.IsVisible);
+        Assert.True(statusBar.IsVisible);
+        Assert.True(sidebar.IsVisible);
+        await WaitAsync(() => document.CurrentPage == 1, 4_000);
+        Assert.Equal(1, document.CurrentPage);
+    }
+
+    [AvaloniaFact]
+    public async Task Presentation_FromFullscreenReading_DoesNotRevealReaderChrome_AndF11LeavesOnlyTheShow()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 0);
+
+        _window.KeyPressQwerty(PhysicalKey.F11, RawInputModifiers.None);
+        await WaitAsync(
+            () => _window.WindowState == WindowState.FullScreen && document.IsReadingMode,
+            5_000);
+
+        var overlay = _window.FindControl<PresentationOverlay>("PresentationOverlay")!;
+        _window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.None);
+        await WaitAsync(() => overlay.IsOpen, 4_000);
+        Assert.True(overlay.IsOpen);
+        Assert.False(document.IsReadingChromeRevealed);
+
+        // Moving to the hidden top edge must not reveal the ordinary reading toolbar while
+        // the presentation owns the window.
+        _window.MouseMove(new Point(120, 4));
+        await Task.Delay(120);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(document.IsReadingChromeRevealed);
+        Assert.False(_window.FindControl<Border>("Toolbar")!.IsVisible);
+
+        // F11 leaves only the presentation, returning to the prior full-screen reading state.
+        _window.KeyPressQwerty(PhysicalKey.F11, RawInputModifiers.None);
+        await WaitAsync(() => !overlay.IsOpen, 4_000);
+        Assert.False(overlay.IsOpen);
+        Assert.Equal(WindowState.FullScreen, _window.WindowState);
+        Assert.True(document.IsReadingMode);
+        Assert.False(_window.FindControl<Border>("Toolbar")!.IsVisible);
+        Assert.True(_window.FindControl<Border>("FullscreenHint")!.IsVisible);
+
+        // A second F11 is the normal reading-mode exit.
+        _window.KeyPressQwerty(PhysicalKey.F11, RawInputModifiers.None);
+        await WaitAsync(() => _window.WindowState != WindowState.FullScreen, 4_000);
+        Assert.False(document.IsReadingMode);
+    }
+
+    [AvaloniaFact]
+    public async Task PresentationEntry_KeepsTheToolbarInsideTheWindowAtNarrowWidths()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 0);
+        var toolbar = _window.FindControl<Border>("Toolbar")!;
+        var present = _window.FindControl<Button>("PresentButton")!;
+        var more = _window.FindControl<Button>("MoreButton")!;
+        var fitWidth = _window.FindControl<Button>("FitWidthButton")!;
+        Assert.True(present.IsVisible);
+
+        _window.Width = 920;
+        _window.Height = 620;
+        await Task.Delay(150);
+        Dispatcher.UIThread.RunJobs();
+        _window.UpdateLayout();
+
+        Assert.Contains("compact", toolbar.Classes);
+        Assert.False(fitWidth.IsVisible);
+        var moreRight = more.TranslatePoint(new Point(more.Bounds.Width, 0), _window)?.X;
+        Assert.NotNull(moreRight);
+        Assert.True(
+            moreRight <= _window.ClientSize.Width,
+            $"At the minimum width the More button ends at {moreRight:F1}, past the window width {_window.ClientSize.Width:F1}.");
+
+        // The snug band keeps the shortcuts visible and still fits.
+        _window.Width = 1100;
+        _window.Height = 700;
+        await Task.Delay(150);
+        Dispatcher.UIThread.RunJobs();
+        _window.UpdateLayout();
+
+        Assert.Contains("snug", toolbar.Classes);
+        Assert.True(fitWidth.IsVisible);
+        moreRight = more.TranslatePoint(new Point(more.Bounds.Width, 0), _window)?.X;
+        Assert.NotNull(moreRight);
+        Assert.True(
+            moreRight <= _window.ClientSize.Width,
+            $"At the snug width the More button ends at {moreRight:F1}, past the window width {_window.ClientSize.Width:F1}.");
+    }
+
+    [AvaloniaFact]
+    public async Task MoreMenu_HoldsTheFiveLowFrequencyEntriesAndLeavesReaderToolsInTheToolbar()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 0);
+
+        Assert.Null(_window.FindControl<Button>("PrintButton"));
+        Assert.Null(_window.FindControl<Button>("InfoButton"));
+        Assert.True(_window.FindControl<Button>("OcrButton")!.IsVisible);
+        Assert.True(_window.FindControl<Button>("OcrMenuButton")!.IsVisible);
+        Assert.True(_window.FindControl<Button>("PresentButton")!.IsVisible);
+        Assert.True(_window.FindControl<Button>("PageLayoutButton")!.IsVisible);
+
+        var layer = _window.FindControl<Grid>("MoreMenuLayer")!;
+        var more = _window.FindControl<Button>("MoreButton")!;
+        Assert.True(more.IsVisible);
+        Assert.False(layer.IsVisible);
+
+        await ClickControlAsync(more);
+        await WaitAsync(() => layer.IsVisible);
+        Assert.True(_window.FindControl<Button>("MorePrintItem")!.IsVisible);
+        Assert.True(_window.FindControl<Button>("MoreSidebarItem")!.IsVisible);
+        Assert.True(_window.FindControl<Button>("MoreLanguageItem")!.IsVisible);
+        Assert.True(_window.FindControl<Button>("MoreThemeItem")!.IsVisible);
+        Assert.True(_window.FindControl<Button>("MoreDetailsItem")!.IsVisible);
+        Assert.False(_window.FindControl<StackPanel>("MoreLanguageOptions")!.IsVisible);
+
+        _window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        await WaitAsync(() => !layer.IsVisible);
+        Assert.True(more.IsFocused);
+    }
+
+    [AvaloniaFact]
+    public async Task MoreMenu_ActionsKeepExistingBehaviorAndCloseTheMenu()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 0);
+        document.SetLanguageCommand.Execute(LocalizationService.ChineseSimplified);
+        await WaitAsync(() => document.IsChineseLanguage);
+
+        var layer = _window.FindControl<Grid>("MoreMenuLayer")!;
+        var more = _window.FindControl<Button>("MoreButton")!;
+        var sidebarItem = _window.FindControl<Button>("MoreSidebarItem")!;
+        var sidebarLabel = _window.FindControl<TextBlock>("MoreSidebarLabel")!;
+        var printItem = _window.FindControl<Button>("MorePrintItem")!;
+        var detailsItem = _window.FindControl<Button>("MoreDetailsItem")!;
+
+        Assert.True(document.IsSidebarShown);
+        Assert.Equal("隐藏侧栏", sidebarLabel.Text);
+        await ClickControlAsync(more);
+        await WaitAsync(() => layer.IsVisible);
+        await ClickControlAsync(sidebarItem);
+        await WaitAsync(() => !document.IsSidebarShown && !layer.IsVisible);
+        Assert.False(document.IsSidebarShown);
+        Assert.True(_window.FindControl<Border>("Sidebar")!.IsVisible == false);
+
+        await ClickControlAsync(more);
+        await WaitAsync(() => layer.IsVisible);
+        await WaitAsync(() => sidebarLabel.Text == "显示侧栏");
+        Assert.Equal("显示侧栏", sidebarLabel.Text);
+        _window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        await WaitAsync(() => !layer.IsVisible);
+
+        await ClickControlAsync(more);
+        await WaitAsync(() => layer.IsVisible);
+        await ClickControlAsync(printItem);
+        await WaitAsync(() => _print.Calls == 1 && !layer.IsVisible);
+        Assert.Equal(1, _print.Calls);
+        Assert.Equal("sample.pdf", _print.DocumentName);
+
+        var details = Assert.IsType<Flyout>(_window.Resources["DocumentDetailsFlyout"]);
+        Assert.False(details.IsOpen);
+        await ClickControlAsync(more);
+        await WaitAsync(() => layer.IsVisible);
+        await ClickControlAsync(detailsItem);
+        await WaitAsync(() => details.IsOpen && !layer.IsVisible);
+        Assert.True(details.IsOpen);
+        Assert.True(document.IsDetailsLoaded);
+        details.Hide();
+    }
+
+    [AvaloniaFact]
+    public async Task MoreMenu_LanguageAndThemeSubmenusSelectDirectlyAndClose()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 0);
+        document.SetLanguageCommand.Execute(LocalizationService.ChineseSimplified);
+        await WaitAsync(() => document.IsChineseLanguage);
+
+        var layer = _window.FindControl<Grid>("MoreMenuLayer")!;
+        var more = _window.FindControl<Button>("MoreButton")!;
+        var languageItem = _window.FindControl<Button>("MoreLanguageItem")!;
+        var themeItem = _window.FindControl<Button>("MoreThemeItem")!;
+        var languageOptions = _window.FindControl<StackPanel>("MoreLanguageOptions")!;
+        var themeOptions = _window.FindControl<StackPanel>("MoreThemeOptions")!;
+        var english = _window.FindControl<Button>("MoreEnglishOption")!;
+        var chinese = _window.FindControl<Button>("MoreChineseOption")!;
+        var system = _window.FindControl<Button>("MoreSystemThemeOption")!;
+        var light = _window.FindControl<Button>("MoreLightThemeOption")!;
+        var dark = _window.FindControl<Button>("MoreDarkThemeOption")!;
+
+        await ClickControlAsync(more);
+        await WaitAsync(() => layer.IsVisible);
+        await ClickControlAsync(languageItem);
+        await WaitAsync(() => languageOptions.IsVisible);
+        Assert.True(_window.FindControl<Border>("MoreSubmenuPanel")!.IsVisible);
+        await WaitAsync(() => chinese.IsFocused && chinese.Classes.Contains("selected"));
+        Assert.True(english.Classes.Contains("selected") == false);
+
+        await ClickControlAsync(english);
+        await WaitAsync(() => _services.Settings.Language == LocalizationService.English && !layer.IsVisible);
+        Assert.Equal(LocalizationService.English, _services.Settings.Language);
+        Assert.Equal("English", document.LanguageMenuValue);
+
+        await ClickControlAsync(more);
+        await WaitAsync(() => layer.IsVisible);
+        await ClickControlAsync(languageItem);
+        await WaitAsync(() => languageOptions.IsVisible);
+        await WaitAsync(() => english.Classes.Contains("selected"));
+        Assert.Contains("selected", english.Classes);
+        await ClickControlAsync(chinese);
+        await WaitAsync(() => _services.Settings.Language == LocalizationService.ChineseSimplified && !layer.IsVisible);
+
+        await ClickControlAsync(more);
+        await WaitAsync(() => layer.IsVisible);
+        await ClickControlAsync(themeItem);
+        await WaitAsync(() => themeOptions.IsVisible);
+        await WaitAsync(() => system.IsFocused && system.Classes.Contains("selected"));
+        await ClickControlAsync(dark);
+        await WaitAsync(() => _services.Theme.Mode == ThemeService.DarkMode && !layer.IsVisible);
+        Assert.True(document.IsDarkTheme);
+        Assert.Equal("深色", document.ThemeMenuValue);
+
+        await ClickControlAsync(more);
+        await WaitAsync(() => layer.IsVisible);
+        await ClickControlAsync(themeItem);
+        await WaitAsync(() => themeOptions.IsVisible);
+        await WaitAsync(() => dark.Classes.Contains("selected"));
+        Assert.Contains("selected", dark.Classes);
+        Assert.DoesNotContain("selected", light.Classes);
+        _window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        await WaitAsync(() => !themeOptions.IsVisible && themeItem.IsFocused);
+        _window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        await WaitAsync(() => !layer.IsVisible && more.IsFocused);
+    }
+
+    [AvaloniaFact]
+    public async Task MoreMenu_KeyboardNavigationAndOutsideClickWork()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 0);
+
+        var layer = _window.FindControl<Grid>("MoreMenuLayer")!;
+        var more = _window.FindControl<Button>("MoreButton")!;
+        var print = _window.FindControl<Button>("MorePrintItem")!;
+        var sidebar = _window.FindControl<Button>("MoreSidebarItem")!;
+        var language = _window.FindControl<Button>("MoreLanguageItem")!;
+        var languageOptions = _window.FindControl<StackPanel>("MoreLanguageOptions")!;
+        var chinese = _window.FindControl<Button>("MoreChineseOption")!;
+        var english = _window.FindControl<Button>("MoreEnglishOption")!;
+
+        await ClickControlAsync(more);
+        await WaitAsync(() => layer.IsVisible);
+        await WaitAsync(() => print.IsFocused);
+
+        _window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
+        await WaitAsync(() => sidebar.IsFocused);
+        _window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
+        await WaitAsync(() => language.IsFocused);
+        _window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        await WaitAsync(() => languageOptions.IsVisible && chinese.IsFocused);
+        _window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
+        await WaitAsync(() => english.IsFocused);
+        _window.KeyPressQwerty(PhysicalKey.ArrowLeft, RawInputModifiers.None);
+        await WaitAsync(() => !languageOptions.IsVisible && language.IsFocused);
+        _window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        await WaitAsync(() => !layer.IsVisible && more.IsFocused);
+
+        await ClickControlAsync(more);
+        await WaitAsync(() => layer.IsVisible);
+        _window.MouseMove(new Point(120, 300));
+        _window.MouseDown(new Point(120, 300), MouseButton.Left);
+        _window.MouseUp(new Point(120, 300), MouseButton.Left);
+        await WaitAsync(() => !layer.IsVisible);
+        Assert.False(layer.IsVisible);
+        Assert.True(more.IsFocused);
+    }
+
+    [AvaloniaFact]
+    public async Task MoreMenu_OnHomeKeepsPreferencesAccessibleWithoutDocumentRows()
+    {
+        var layer = _window.FindControl<Grid>("MoreMenuLayer")!;
+        var more = _window.FindControl<Button>("MoreButton")!;
+        Assert.True(_home.IsHomeTab);
+        Assert.True(more.IsVisible);
+
+        await ClickControlAsync(more);
+        await WaitAsync(() => layer.IsVisible);
+        Assert.False(_window.FindControl<Button>("MorePrintItem")!.IsVisible);
+        Assert.False(_window.FindControl<Button>("MoreSidebarItem")!.IsVisible);
+        Assert.False(_window.FindControl<Button>("MoreDetailsItem")!.IsVisible);
+        Assert.True(_window.FindControl<Button>("MoreLanguageItem")!.IsVisible);
+        Assert.True(_window.FindControl<Button>("MoreThemeItem")!.IsVisible);
+
+        _window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        await WaitAsync(() => !layer.IsVisible);
+        Assert.True(more.IsFocused);
     }
 
     [AvaloniaFact]
@@ -1454,6 +1872,32 @@ public sealed class EndToEndTests : IDisposable
 
             await Task.Delay(50);
         }
+    }
+
+    private async Task ClickControlAsync(Control control)
+    {
+        _window.UpdateLayout();
+        var center = control.TranslatePoint(
+            new Point(control.Bounds.Width / 2, control.Bounds.Height / 2),
+            _window);
+        Assert.NotNull(center);
+        _window.MouseMove(center!.Value);
+        await Task.Delay(30);
+        _window.MouseDown(center.Value, MouseButton.Left);
+        _window.MouseUp(center.Value, MouseButton.Left);
+        await Task.Delay(60);
+    }
+
+    private static async Task WaitForPresentationPageAsync(
+        PresentationOverlay overlay,
+        int pageNumber,
+        int timeoutMs)
+    {
+        await WaitAsync(
+            () => overlay.CurrentPageNumber == pageNumber && !overlay.IsTransitioning,
+            timeoutMs);
+        Assert.Equal(pageNumber, overlay.CurrentPageNumber);
+        Assert.False(overlay.IsTransitioning);
     }
 
     /// <summary>

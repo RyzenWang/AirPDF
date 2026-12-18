@@ -1,0 +1,648 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:AirPdf.App.Controls"
+             xmlns:views="using:AirPdf.App.Views"
+             x:Class="AirPdf.App.Views.PresentationOverlay"
+             x:CompileBindings="False"
+             IsVisible="False"
+             Focusable="True"
+             Background="{DynamicResource AppBackgroundBrush}">
+  <UserControl.Styles>
+    <Style Selector="Button.presIcon">
+      <Setter Property="Width" Value="36" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.presIcon:disabled">
+      <Setter Property="Opacity" Value="0.28" />
+    </Style>
+    <Style Selector="Button.presExit">
+      <Setter Property="Height" Value="36" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.presPlay">
+      <Setter Property="Width" Value="32" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.presPlay.playing">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.presPlay.paused">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InverseTextBrush}" />
+    </Style>
+    <Style Selector="Button.presPlay.playing:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    </Style>
+    <Style Selector="Button.presPlay.paused:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.presSpeed">
+      <Setter Property="Height" Value="34" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Padding" Value="11,0,10,0" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.presOption">
+      <Setter Property="Height" Value="36" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="Padding" Value="9,0,8,0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.presOption.selected">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+    </Style>
+    <Style Selector="Button.presOption.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    </Style>
+    <Style Selector="Button.presReplay">
+      <Setter Property="Height" Value="36" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="Padding" Value="13,0,13,0" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.keycap">
+      <Setter Property="MinWidth" Value="22" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="Padding" Value="5,0" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.keycap > TextBlock">
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="Border.keycap > Viewbox">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.dockLabel">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.eyebrow">
+      <Setter Property="FontSize" Value="9.5" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="LetterSpacing" Value="1.2" />
+      <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid x:Name="Root" ClipToBounds="True">
+    <!-- Page stage. The margins are the fixed safe area from the approved draft. -->
+    <Grid x:Name="PageArea" Margin="48,56,48,96" IsHitTestVisible="False">
+      <views:PresentationPageView x:Name="SlideA"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  IsHitTestVisible="False"
+                                  Opacity="0"
+                                  IsVisible="False" />
+      <views:PresentationPageView x:Name="SlideB"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  IsHitTestVisible="False"
+                                  Opacity="0"
+                                  IsVisible="False" />
+    </Grid>
+
+    <!-- First-entry keyboard guide. It fades out after 4.2 seconds. -->
+    <Border x:Name="KeyHint"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top"
+            Margin="0,13,0,0"
+            Height="30"
+            Padding="13,0"
+            CornerRadius="15"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource BorderBrush}"
+            Background="{DynamicResource SurfaceBrush}"
+            IsHitTestVisible="False"
+            IsVisible="False"
+            ZIndex="20">
+      <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="{DynamicResource L.PresentationMode}"
+                     FontSize="11.5"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource TextPrimaryBrush}"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+        <Border Width="1" Height="12" Background="{DynamicResource BorderBrush}" VerticalAlignment="Center" />
+        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+          <Border Classes="keycap">
+            <Viewbox Width="11" Height="11" Stretch="Uniform">
+              <Path Width="24" Height="24"
+                    Stretch="None"
+                    Data="{StaticResource IconArrowLeft}"
+                    Stroke="{DynamicResource TextPrimaryBrush}"
+                    StrokeThickness="2"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round" />
+            </Viewbox>
+          </Border>
+          <Border Classes="keycap">
+            <Viewbox Width="11" Height="11" Stretch="Uniform">
+              <Path Width="24" Height="24"
+                    Stretch="None"
+                    Data="{StaticResource IconArrowRight}"
+                    Stroke="{DynamicResource TextPrimaryBrush}"
+                    StrokeThickness="2"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round" />
+            </Viewbox>
+          </Border>
+          <TextBlock Text="{DynamicResource L.PresentHintPages}"
+                     FontSize="11.5"
+                     Foreground="{DynamicResource TextSecondaryBrush}"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+          <Border Classes="keycap"><TextBlock Text="{DynamicResource L.PresentHintSpace}" /></Border>
+          <TextBlock Text="{DynamicResource L.PresentHintPause}"
+                     FontSize="11.5"
+                     Foreground="{DynamicResource TextSecondaryBrush}"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+          <Border Classes="keycap"><TextBlock Text="Esc" /></Border>
+          <TextBlock Text="{DynamicResource L.PresentHintExit}"
+                     FontSize="11.5"
+                     Foreground="{DynamicResource TextSecondaryBrush}"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- Bottom control dock. -->
+    <Border x:Name="Dock"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Margin="0,0,0,24"
+            Padding="8,8,10,8"
+            CornerRadius="16"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource BorderBrush}"
+            Background="{DynamicResource SurfaceBrush}"
+            BoxShadow="0 16 40 0 #55000000"
+            IsVisible="False"
+            ZIndex="30"
+            PointerEntered="OnDockPointerEntered"
+            PointerExited="OnDockPointerExited">
+      <Grid Height="40">
+        <StackPanel x:Name="DockPlay"
+                    Orientation="Horizontal"
+                    Spacing="3"
+                    Height="40"
+                    VerticalAlignment="Center">
+          <Button x:Name="PrevButton"
+                  Classes="presIcon"
+                  Click="OnPreviousClick"
+                  ToolTip.Tip="{DynamicResource L.PresentPreviousHint}"
+                  AutomationProperties.Name="{DynamicResource L.PreviousPage}">
+            <Viewbox Width="19" Height="19" Stretch="Uniform">
+              <Path Width="24" Height="24"
+                    Stretch="None"
+                    Data="{StaticResource IconChevronLeft}"
+                    Stroke="{DynamicResource TextSecondaryBrush}"
+                    StrokeThickness="1.9"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round" />
+            </Viewbox>
+          </Button>
+
+          <Grid Width="40" Height="40" Margin="1,0">
+            <controls:PresentationProgressRing x:Name="CountdownRing"
+                                                Width="40"
+                                                Height="40"
+                                                Progress="1"
+                                                StrokeThickness="2.2"
+                                                RingBrush="{DynamicResource AccentBrush}"
+                                                TrackBrush="{DynamicResource BorderBrush}" />
+            <Button x:Name="PlayPauseButton"
+                    Classes="presPlay playing"
+                    Click="OnPlayPauseClick"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    ToolTip.Tip="{DynamicResource L.PresentPauseHint}"
+                    AutomationProperties.Name="{DynamicResource L.PresentPauseHint}">
+              <Panel>
+                <Viewbox Width="15" Height="15" Stretch="Uniform">
+                  <Path x:Name="PauseGlyph"
+                        Width="24" Height="24"
+                        Data="{StaticResource IconPause}"
+                        Fill="{DynamicResource AccentBrush}"
+                        Stretch="None" />
+                </Viewbox>
+                <Viewbox Width="15" Height="15" Stretch="Uniform">
+                  <Path x:Name="PlayGlyph"
+                        Width="24" Height="24"
+                        Data="{StaticResource IconPlay}"
+                        Fill="{DynamicResource InverseTextBrush}"
+                        Stretch="None"
+                        IsVisible="False" />
+                </Viewbox>
+              </Panel>
+            </Button>
+          </Grid>
+
+          <Button x:Name="NextButton"
+                  Classes="presIcon"
+                  Click="OnNextClick"
+                  ToolTip.Tip="{DynamicResource L.PresentNextHint}"
+                  AutomationProperties.Name="{DynamicResource L.NextPage}">
+            <Viewbox Width="19" Height="19" Stretch="Uniform">
+              <Path Width="24" Height="24"
+                    Stretch="None"
+                    Data="{StaticResource IconChevronRight}"
+                    Stroke="{DynamicResource TextSecondaryBrush}"
+                    StrokeThickness="1.9"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round" />
+            </Viewbox>
+          </Button>
+
+          <StackPanel Orientation="Horizontal"
+                      Spacing="4"
+                      VerticalAlignment="Center"
+                      Margin="10,0,8,0">
+            <TextBlock x:Name="CurrentPageText"
+                       Text="2"
+                       FontSize="15"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       VerticalAlignment="Center" />
+            <TextBlock Text="/"
+                       FontSize="11"
+                       Foreground="{DynamicResource TextTertiaryBrush}"
+                       Margin="0,2,0,0"
+                       VerticalAlignment="Center" />
+            <TextBlock x:Name="TotalPagesText"
+                       Text="8"
+                       FontSize="11.5"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       Margin="0,2,0,0"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+
+          <TextBlock x:Name="StatusText"
+                     Classes="dockLabel"
+                     Text="{DynamicResource L.PresentPlaying}"
+                     Margin="2,0,7,0" />
+
+          <Button x:Name="SpeedButton"
+                  Classes="presSpeed"
+                  Click="OnSpeedClick"
+                  ToolTip.Tip="{DynamicResource L.PresentIntervalTooltip}"
+                  AutomationProperties.Name="{DynamicResource L.PresentIntervalTooltip}">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <TextBlock x:Name="SpeedLabel"
+                         Text="每 2 秒"
+                         Foreground="{DynamicResource TextPrimaryBrush}"
+                         FontSize="12"
+                         FontWeight="Medium"
+                         VerticalAlignment="Center" />
+              <Viewbox x:Name="SpeedChevron"
+                       Width="13" Height="13"
+                       Stretch="Uniform"
+                       VerticalAlignment="Center"
+                       RenderTransformOrigin="0.5,0.5">
+                <Viewbox.RenderTransform>
+                  <RotateTransform Angle="0" />
+                </Viewbox.RenderTransform>
+                <Path Width="24" Height="24"
+                      Stretch="None"
+                      Data="{StaticResource IconChevronDown}"
+                      Stroke="{DynamicResource TextSecondaryBrush}"
+                      StrokeThickness="2"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round" />
+              </Viewbox>
+            </StackPanel>
+          </Button>
+
+          <Border Width="1" Height="22"
+                  Background="{DynamicResource BorderBrush}"
+                  Margin="6,0,5,0"
+                  VerticalAlignment="Center" />
+
+          <Button x:Name="ExitButton"
+                  Classes="presExit"
+                  Click="OnExitClick"
+                  ToolTip.Tip="{DynamicResource L.PresentExitHint}"
+                  AutomationProperties.Name="{DynamicResource L.PresentExit}">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Viewbox Width="15" Height="15"
+                       Stretch="Uniform"
+                       VerticalAlignment="Center">
+                <Path Width="24" Height="24"
+                      Stretch="None"
+                      Data="{StaticResource IconClose}"
+                      Stroke="{DynamicResource TextSecondaryBrush}"
+                      StrokeThickness="1.9"
+                      StrokeLineCap="Round" />
+              </Viewbox>
+              <TextBlock Text="{DynamicResource L.PresentExit}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+
+        <StackPanel x:Name="DockEnded"
+                    Orientation="Horizontal"
+                    Spacing="3"
+                    Height="40"
+                    VerticalAlignment="Center"
+                    IsVisible="False">
+          <Button x:Name="EndPrevButton"
+                  Classes="presIcon"
+                  Click="OnPreviousClick"
+                  ToolTip.Tip="{DynamicResource L.PresentPreviousHint}"
+                  AutomationProperties.Name="{DynamicResource L.PreviousPage}">
+            <Viewbox Width="19" Height="19" Stretch="Uniform">
+              <Path Width="24" Height="24"
+                    Stretch="None"
+                    Data="{StaticResource IconChevronLeft}"
+                    Stroke="{DynamicResource TextSecondaryBrush}"
+                    StrokeThickness="1.9"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round" />
+            </Viewbox>
+          </Button>
+
+          <StackPanel Orientation="Horizontal"
+                      Spacing="4"
+                      VerticalAlignment="Center"
+                      Margin="10,0,8,0">
+            <TextBlock x:Name="EndCurrentPageText"
+                       Text="8"
+                       FontSize="15"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       VerticalAlignment="Center" />
+            <TextBlock Text="/"
+                       FontSize="11"
+                       Foreground="{DynamicResource TextTertiaryBrush}"
+                       Margin="0,2,0,0"
+                       VerticalAlignment="Center" />
+            <TextBlock x:Name="EndTotalPagesText"
+                       Text="8"
+                       FontSize="11.5"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       Margin="0,2,0,0"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+
+          <Button x:Name="EndNextButton"
+                  Classes="presIcon"
+                  IsEnabled="False"
+                  ToolTip.Tip="{DynamicResource L.PresentNextHint}"
+                  AutomationProperties.Name="{DynamicResource L.NextPage}">
+            <Viewbox Width="19" Height="19" Stretch="Uniform">
+              <Path Width="24" Height="24"
+                    Stretch="None"
+                    Data="{StaticResource IconChevronRight}"
+                    Stroke="{DynamicResource TextSecondaryBrush}"
+                    StrokeThickness="1.9"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round" />
+            </Viewbox>
+          </Button>
+
+          <TextBlock x:Name="EndLabel"
+                     Classes="dockLabel"
+                     Text="{DynamicResource L.PresentLastPage}"
+                     Margin="8,0,10,0" />
+
+          <Button x:Name="ReplayButton"
+                  Classes="presReplay"
+                  Click="OnReplayClick"
+                  ToolTip.Tip="{DynamicResource L.PresentReplayHint}"
+                  AutomationProperties.Name="{DynamicResource L.PresentReplay}">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Viewbox Width="16" Height="16"
+                       Stretch="Uniform"
+                       VerticalAlignment="Center">
+                <Path Width="24" Height="24"
+                      Stretch="None"
+                      Data="{StaticResource IconReplay}"
+                      Stroke="{DynamicResource AccentTextBrush}"
+                      StrokeThickness="1.9"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round" />
+              </Viewbox>
+              <TextBlock Text="{DynamicResource L.PresentReplay}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <Border Width="1" Height="22"
+                  Background="{DynamicResource BorderBrush}"
+                  Margin="6,0,5,0"
+                  VerticalAlignment="Center" />
+
+          <Button x:Name="EndExitButton"
+                  Classes="presExit"
+                  Click="OnExitClick"
+                  ToolTip.Tip="{DynamicResource L.PresentExitHint}"
+                  AutomationProperties.Name="{DynamicResource L.PresentExit}">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Viewbox Width="15" Height="15"
+                       Stretch="Uniform"
+                       VerticalAlignment="Center">
+                <Path Width="24" Height="24"
+                      Stretch="None"
+                      Data="{StaticResource IconClose}"
+                      Stroke="{DynamicResource TextSecondaryBrush}"
+                      StrokeThickness="1.9"
+                      StrokeLineCap="Round" />
+              </Viewbox>
+              <TextBlock Text="{DynamicResource L.PresentExit}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Interval popover. Positioned in code above the dock, right-aligned with the
+         "every N seconds" button. A regular overlay keeps its ink and shadows fully
+         under the app's theme resources. -->
+    <Border x:Name="IntervalPopover"
+            Width="274"
+            Padding="14,14,12,10"
+            CornerRadius="12"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource BorderStrongBrush}"
+            Background="{DynamicResource SurfaceBrush}"
+            BoxShadow="0 18 46 0 #66000000"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Top"
+            IsVisible="False"
+            ZIndex="60"
+            PointerEntered="OnPopoverPointerEntered"
+            PointerExited="OnPopoverPointerExited">
+      <StackPanel>
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Classes="eyebrow" Text="{DynamicResource L.PresentIntervalLabel}" />
+            <TextBlock Text="{DynamicResource L.PresentIntervalTitle}"
+                       FontSize="15"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       Margin="0,3,0,0" />
+          </StackPanel>
+          <TextBlock x:Name="CurrentIntervalText"
+                     Grid.Column="1"
+                     Text="当前 2 秒"
+                     FontSize="10.5"
+                     Foreground="{DynamicResource TextTertiaryBrush}"
+                     VerticalAlignment="Bottom"
+                     Margin="0,0,1,1" />
+        </Grid>
+        <TextBlock Text="{DynamicResource L.PresentIntervalDescription}"
+                   TextWrapping="Wrap"
+                   FontSize="11.5"
+                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   Margin="0,6,0,9" />
+        <StackPanel Spacing="1">
+          <Button x:Name="Option2" Classes="presOption" Tag="2000" Click="OnIntervalOptionClick">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+              <TextBlock x:Name="Option2Label" Text="2 秒" VerticalAlignment="Center" />
+              <Border Grid.Column="1"
+                      Background="{DynamicResource SurfaceAltBrush}"
+                      CornerRadius="99"
+                      Padding="6,3"
+                      Margin="7,0,0,0"
+                      VerticalAlignment="Center">
+                <TextBlock Text="{DynamicResource L.PresentDefault}"
+                           FontSize="9.5"
+                           Foreground="{DynamicResource TextTertiaryBrush}" />
+              </Border>
+              <Viewbox Grid.Column="3"
+                       Width="16" Height="16"
+                       Stretch="Uniform"
+                       VerticalAlignment="Center">
+                <Path x:Name="Option2Check"
+                      Width="24" Height="24"
+                      Data="{StaticResource IconCheck}"
+                      Stroke="{DynamicResource AccentBrush}"
+                      StrokeThickness="2.4"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      Stretch="None"
+                      IsVisible="False" />
+              </Viewbox>
+            </Grid>
+          </Button>
+          <Button x:Name="Option5" Classes="presOption" Tag="5000" Click="OnIntervalOptionClick">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+              <TextBlock x:Name="Option5Label" Text="5 秒" VerticalAlignment="Center" />
+              <Viewbox Grid.Column="3"
+                       Width="16" Height="16"
+                       Stretch="Uniform"
+                       VerticalAlignment="Center">
+                <Path x:Name="Option5Check"
+                      Width="24" Height="24"
+                      Data="{StaticResource IconCheck}"
+                      Stroke="{DynamicResource AccentBrush}"
+                      StrokeThickness="2.4"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      Stretch="None"
+                      IsVisible="False" />
+              </Viewbox>
+            </Grid>
+          </Button>
+          <Button x:Name="Option10" Classes="presOption" Tag="10000" Click="OnIntervalOptionClick">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+              <TextBlock x:Name="Option10Label" Text="10 秒" VerticalAlignment="Center" />
+              <Viewbox Grid.Column="3"
+                       Width="16" Height="16"
+                       Stretch="Uniform"
+                       VerticalAlignment="Center">
+                <Path x:Name="Option10Check"
+                      Width="24" Height="24"
+                      Data="{StaticResource IconCheck}"
+                      Stroke="{DynamicResource AccentBrush}"
+                      StrokeThickness="2.4"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      Stretch="None"
+                      IsVisible="False" />
+              </Viewbox>
+            </Grid>
+          </Button>
+          <Button x:Name="Option15" Classes="presOption" Tag="15000" Click="OnIntervalOptionClick">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+              <TextBlock x:Name="Option15Label" Text="15 秒" VerticalAlignment="Center" />
+              <Viewbox Grid.Column="3"
+                       Width="16" Height="16"
+                       Stretch="Uniform"
+                       VerticalAlignment="Center">
+                <Path x:Name="Option15Check"
+                      Width="24" Height="24"
+                      Data="{StaticResource IconCheck}"
+                      Stroke="{DynamicResource AccentBrush}"
+                      StrokeThickness="2.4"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      Stretch="None"
+                      IsVisible="False" />
+              </Viewbox>
+            </Grid>
+          </Button>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

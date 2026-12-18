@@ -32,6 +32,40 @@
         </Panel>
       </StackPanel>
     </DataTemplate>
+    <!-- The details flyout outlives the menu row that opens it. It is shown against
+         MoreButton after the menu closes, so it keeps the same right-aligned placement. -->
+    <Flyout x:Key="DocumentDetailsFlyout"
+            Placement="BottomEdgeAlignedRight"
+            Opened="OnInfoFlyoutOpened">
+      <Border Width="326" Padding="14">
+        <StackPanel Spacing="14">
+          <StackPanel Spacing="3">
+            <TextBlock Text="{DynamicResource L.DocumentDetails}" Classes="h3" />
+            <TextBlock Text="{Binding FileName}" Classes="caption" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <ItemsControl ItemsSource="{Binding Metadata}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:MetadataRow">
+                <Grid ColumnDefinitions="92,*" Margin="0,0,0,7">
+                  <TextBlock Text="{Binding Label}" Classes="caption" />
+                  <TextBlock Grid.Column="1"
+                             Text="{Binding Value}"
+                             TextWrapping="Wrap"
+                             FontSize="12"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Content="{DynamicResource L.CheckForUpdates}"
+                  IsVisible="{Binding CanCheckForUpdates}"
+                  Command="{Binding CheckForUpdatesCommand}"
+                  Classes="chip"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Center" />
+        </StackPanel>
+      </Border>
+    </Flyout>
   </Window.Resources>
   <Grid RowDefinitions="Auto,Auto,*,Auto">
     <!-- Workspace bar: brand, Open, and document tabs share one row. The tab list binds to
@@ -504,14 +538,6 @@
                     Spacing="3"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Center">
-          <Button x:Name="PrintButton"
-                  Classes="icon"
-                  Command="{Binding PrintCommand}"
-                  IsVisible="{Binding IsPrintAvailable}"
-                  AutomationProperties.Name="{DynamicResource L.Print}"
-                  ToolTip.Tip="{DynamicResource L.PrintTooltip}">
-            <Path Classes="icon" Data="{StaticResource IconPrint}" />
-          </Button>
           <Button Classes="icon"
                   Command="{Binding ToggleSearchCommand}"
                   IsVisible="{Binding IsDocumentOpen}"
@@ -663,6 +689,22 @@
               </Button.Flyout>
             </Button>
           </StackPanel>
+          <Button x:Name="PresentButton"
+                  Classes="icon"
+                  Click="OnPresentClick"
+                  IsVisible="{Binding IsDocumentOpen}"
+                  AutomationProperties.Name="{DynamicResource L.PresentTooltip}"
+                  ToolTip.Tip="{DynamicResource L.PresentTooltip}">
+            <Viewbox Width="18" Height="18" Stretch="Uniform">
+              <Path Width="24" Height="24"
+                    Stretch="None"
+                    Data="{StaticResource IconPlay}"
+                    Stroke="{DynamicResource TextPrimaryBrush}"
+                    StrokeThickness="2.4"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round" />
+            </Viewbox>
+          </Button>
           <Button x:Name="PageLayoutButton"
                   Classes="icon"
                   Classes.active="{Binding IsTwoPageMode}"
@@ -672,99 +714,37 @@
                   ToolTip.Tip="{Binding PageLayoutTooltip}">
             <Path Classes="icon" Data="{StaticResource IconTwoPage}" />
           </Button>
-          <Button Classes="icon"
-                  Command="{Binding ToggleSidebarCommand}"
+          <Border Width="1"
+                  Height="22"
+                  Margin="4,0"
+                  VerticalAlignment="Center"
                   IsVisible="{Binding IsDocumentOpen}"
-                  AutomationProperties.Name="{DynamicResource L.ToggleThumbnails}"
-                  ToolTip.Tip="{DynamicResource L.ToggleThumbnails}">
-            <Path Classes="icon" Data="{StaticResource IconSidebar}" />
-          </Button>
-          <Button Classes="chip"
-                  Width="43"
-                  MinHeight="30"
-                  Padding="0,5"
-                  Content="{Binding LanguageShortLabel}"
-                  FontWeight="SemiBold"
-                  AutomationProperties.Name="{DynamicResource L.Language}"
-                  ToolTip.Tip="{DynamicResource L.Language}">
-            <Button.Flyout>
-              <MenuFlyout Placement="BottomEdgeAlignedRight">
-                <MenuItem Header="English" Tag="en" Click="OnLanguageMenuItemClick" />
-                <MenuItem Header="简体中文" Tag="zh-CN" Click="OnLanguageMenuItemClick" />
-              </MenuFlyout>
-            </Button.Flyout>
-          </Button>
-          <Button Classes="icon"
-                  Command="{Binding ToggleThemeCommand}"
-                  AutomationProperties.Name="{Binding ThemeTooltip}"
-                  ToolTip.Tip="{Binding ThemeTooltip}">
-            <Panel>
-              <Path Classes="icon" Data="{StaticResource IconSystemTheme}" IsVisible="{Binding IsSystemTheme}" />
-              <Path Classes="icon" Data="{StaticResource IconMoon}" IsVisible="{Binding ShowLightThemeIcon}" />
-              <Path Classes="icon" Data="{StaticResource IconSun}" IsVisible="{Binding ShowDarkThemeIcon}" />
-              <Viewbox Width="18"
-                       Height="18"
-                       Stretch="Uniform"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center"
-                       IsVisible="{Binding ShowHighContrastThemeIcon}">
-                <Canvas Width="24" Height="24">
-                  <Path Width="24"
-                        Height="24"
-                        Stretch="None"
-                        Fill="{DynamicResource TextPrimaryBrush}"
-                        Data="{StaticResource IconHighContrastSplit}" />
-                  <Path Width="24"
-                        Height="24"
-                        Stretch="None"
-                        Stroke="{DynamicResource TextPrimaryBrush}"
-                        StrokeThickness="2.4"
-                        StrokeLineCap="Round"
-                        StrokeJoin="Round"
-                        Data="{StaticResource IconHighContrastCircle}" />
-                </Canvas>
-              </Viewbox>
-            </Panel>
-          </Button>
-          <Button x:Name="InfoButton"
-                  Classes="icon"
-                  IsVisible="{Binding IsDocumentOpen}"
-                  AutomationProperties.Name="{DynamicResource L.DocumentDetails}"
-                  ToolTip.Tip="{DynamicResource L.DocumentDetails}">
-            <Button.Flyout>
-              <Flyout Placement="BottomEdgeAlignedRight" Opened="OnInfoFlyoutOpened">
-                <Border Width="326" Padding="14">
-                  <StackPanel Spacing="14">
-                    <StackPanel Spacing="3">
-                      <TextBlock Text="{DynamicResource L.DocumentDetails}" Classes="h3" />
-                      <TextBlock Text="{Binding FileName}" Classes="caption" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                    <ItemsControl ItemsSource="{Binding Metadata}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:MetadataRow">
-                          <Grid ColumnDefinitions="92,*" Margin="0,0,0,7">
-                            <TextBlock Text="{Binding Label}" Classes="caption" />
-                            <TextBlock Grid.Column="1"
-                                       Text="{Binding Value}"
-                                       TextWrapping="Wrap"
-                                       FontSize="12"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                          </Grid>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <Button Content="{DynamicResource L.CheckForUpdates}"
-                            IsVisible="{Binding CanCheckForUpdates}"
-                            Command="{Binding CheckForUpdatesCommand}"
-                            Classes="chip"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Center" />
-                  </StackPanel>
-                </Border>
-              </Flyout>
-            </Button.Flyout>
-            <Path Classes="icon" Data="{StaticResource IconInfo}" />
-          </Button>
+                  Background="{DynamicResource BorderBrush}" />
+          <Grid VerticalAlignment="Center">
+            <Button x:Name="MoreButton"
+                    Classes="icon"
+                    Click="OnMoreButtonClick"
+                    AutomationProperties.Name="{DynamicResource L.More}"
+                    ToolTip.Tip="{DynamicResource L.More}">
+              <StackPanel Orientation="Horizontal"
+                          Spacing="2.6"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center">
+                <Ellipse Width="3.6" Height="3.6" Fill="{DynamicResource TextPrimaryBrush}" />
+                <Ellipse Width="3.6" Height="3.6" Fill="{DynamicResource TextPrimaryBrush}" />
+                <Ellipse Width="3.6" Height="3.6" Fill="{DynamicResource TextPrimaryBrush}" />
+              </StackPanel>
+            </Button>
+            <Ellipse x:Name="MoreMenuOpenDot"
+                     Width="4"
+                     Height="4"
+                     Margin="0,4,4,0"
+                     HorizontalAlignment="Right"
+                     VerticalAlignment="Top"
+                     Fill="{DynamicResource AccentBrush}"
+                     IsHitTestVisible="False"
+                     IsVisible="False" />
+          </Grid>
         </StackPanel>
       </Grid>
     </Border>
@@ -2054,5 +2034,299 @@
         </StackPanel>
       </Grid>
     </Border>
+    <!-- Toolbar More menu. The full-window transparent layer is the click-away target.
+         The two cards sit in one right-anchored row so the main menu stays put when its
+         submenu opens to the left. -->
+    <Grid x:Name="MoreMenuLayer"
+          Grid.RowSpan="4"
+          ZIndex="410"
+          IsVisible="False">
+      <Border Background="Transparent" PointerPressed="OnMoreMenuDismissPressed" />
+      <StackPanel x:Name="MoreMenuCards"
+                  Orientation="Horizontal"
+                  Spacing="8"
+                  HorizontalAlignment="Right"
+                  VerticalAlignment="Top"
+                  Margin="0,104,14,0">
+        <Border x:Name="MoreSubmenuPanel"
+                Width="220"
+                Padding="6"
+                CornerRadius="12"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource BorderBrush}"
+                Background="{DynamicResource SurfaceBrush}"
+                BoxShadow="0 18 46 0 #4D000000"
+                VerticalAlignment="Top"
+                IsVisible="False">
+          <StackPanel>
+            <StackPanel x:Name="MoreLanguageOptions" IsVisible="False">
+              <TextBlock Text="{DynamicResource L.Language}"
+                         FontSize="9.5"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextTertiaryBrush}"
+                         Margin="8,4,8,5" />
+              <Button x:Name="MoreEnglishOption"
+                      Classes="moreMenuOption"
+                      Classes.selected="{Binding IsEnglishLanguage}"
+                      Tag="en"
+                      Click="OnMoreLanguageOptionClick"
+                      AutomationProperties.Name="English">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="English"
+                             FontSize="12.5"
+                             FontWeight="Medium"
+                             VerticalAlignment="Center" />
+                  <Viewbox Grid.Column="1"
+                           Width="16"
+                           Height="16"
+                           VerticalAlignment="Center"
+                           IsVisible="{Binding IsEnglishLanguage}">
+                    <Path Width="24"
+                          Height="24"
+                          Stretch="None"
+                          Data="{StaticResource IconCheck}"
+                          Stroke="{DynamicResource AccentBrush}"
+                          StrokeThickness="2.4"
+                          StrokeLineCap="Round"
+                          StrokeJoin="Round" />
+                  </Viewbox>
+                </Grid>
+              </Button>
+              <Button x:Name="MoreChineseOption"
+                      Classes="moreMenuOption"
+                      Classes.selected="{Binding IsChineseLanguage}"
+                      Tag="zh-CN"
+                      Click="OnMoreLanguageOptionClick"
+                      AutomationProperties.Name="简体中文">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="简体中文"
+                             FontSize="12.5"
+                             FontWeight="Medium"
+                             VerticalAlignment="Center" />
+                  <Viewbox Grid.Column="1"
+                           Width="16"
+                           Height="16"
+                           VerticalAlignment="Center"
+                           IsVisible="{Binding IsChineseLanguage}">
+                    <Path Width="24"
+                          Height="24"
+                          Stretch="None"
+                          Data="{StaticResource IconCheck}"
+                          Stroke="{DynamicResource AccentBrush}"
+                          StrokeThickness="2.4"
+                          StrokeLineCap="Round"
+                          StrokeJoin="Round" />
+                  </Viewbox>
+                </Grid>
+              </Button>
+            </StackPanel>
+            <StackPanel x:Name="MoreThemeOptions" IsVisible="False">
+              <TextBlock Text="{DynamicResource L.Theme}"
+                         FontSize="9.5"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextTertiaryBrush}"
+                         Margin="8,4,8,5" />
+              <Button x:Name="MoreSystemThemeOption"
+                      Classes="moreMenuOption"
+                      Classes.selected="{Binding IsSystemTheme}"
+                      Tag="System"
+                      Click="OnMoreThemeOptionClick"
+                      AutomationProperties.Name="{DynamicResource L.ThemeSystem}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{DynamicResource L.ThemeSystem}" FontSize="12.5" FontWeight="Medium" VerticalAlignment="Center" />
+                  <Viewbox Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center" IsVisible="{Binding IsSystemTheme}">
+                    <Path Width="24" Height="24" Stretch="None" Data="{StaticResource IconCheck}"
+                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.4"
+                          StrokeLineCap="Round" StrokeJoin="Round" />
+                  </Viewbox>
+                </Grid>
+              </Button>
+              <Button x:Name="MoreLightThemeOption"
+                      Classes="moreMenuOption"
+                      Classes.selected="{Binding IsThemeLightMode}"
+                      Tag="Light"
+                      Click="OnMoreThemeOptionClick"
+                      AutomationProperties.Name="{DynamicResource L.ThemeLight}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{DynamicResource L.ThemeLight}" FontSize="12.5" FontWeight="Medium" VerticalAlignment="Center" />
+                  <Viewbox Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center" IsVisible="{Binding IsThemeLightMode}">
+                    <Path Width="24" Height="24" Stretch="None" Data="{StaticResource IconCheck}"
+                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.4"
+                          StrokeLineCap="Round" StrokeJoin="Round" />
+                  </Viewbox>
+                </Grid>
+              </Button>
+              <Button x:Name="MoreDarkThemeOption"
+                      Classes="moreMenuOption"
+                      Classes.selected="{Binding IsThemeDarkMode}"
+                      Tag="Dark"
+                      Click="OnMoreThemeOptionClick"
+                      AutomationProperties.Name="{DynamicResource L.ThemeDark}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{DynamicResource L.ThemeDark}" FontSize="12.5" FontWeight="Medium" VerticalAlignment="Center" />
+                  <Viewbox Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center" IsVisible="{Binding IsThemeDarkMode}">
+                    <Path Width="24" Height="24" Stretch="None" Data="{StaticResource IconCheck}"
+                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.4"
+                          StrokeLineCap="Round" StrokeJoin="Round" />
+                  </Viewbox>
+                </Grid>
+              </Button>
+              <Button x:Name="MoreHighContrastThemeOption"
+                      Classes="moreMenuOption"
+                      Classes.selected="{Binding IsHighContrastTheme}"
+                      Tag="HighContrast"
+                      Click="OnMoreThemeOptionClick"
+                      AutomationProperties.Name="{DynamicResource L.ThemeHighContrast}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{DynamicResource L.ThemeHighContrast}" FontSize="12.5" FontWeight="Medium" VerticalAlignment="Center" />
+                  <Viewbox Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center" IsVisible="{Binding IsHighContrastTheme}">
+                    <Path Width="24" Height="24" Stretch="None" Data="{StaticResource IconCheck}"
+                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.4"
+                          StrokeLineCap="Round" StrokeJoin="Round" />
+                  </Viewbox>
+                </Grid>
+              </Button>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="MoreMenuPanel"
+                Width="284"
+                Padding="8"
+                CornerRadius="12"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource BorderBrush}"
+                Background="{DynamicResource SurfaceBrush}"
+                BoxShadow="0 18 46 0 #4D000000"
+                VerticalAlignment="Top">
+          <StackPanel>
+            <Grid ColumnDefinitions="*,Auto" Margin="8,5,8,6">
+              <TextBlock Text="{DynamicResource L.More}"
+                         FontSize="13"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimaryBrush}" />
+              <TextBlock Grid.Column="1"
+                         Text="{DynamicResource L.ToolsAndPreferences}"
+                         FontSize="10.5"
+                         Foreground="{DynamicResource TextTertiaryBrush}"
+                         VerticalAlignment="Center" />
+            </Grid>
+
+            <Button x:Name="MorePrintItem"
+                    Classes="moreMenuItem"
+                    Command="{Binding PrintCommand}"
+                    Click="OnMoreMenuActionClick"
+                    IsVisible="{Binding IsPrintAvailable}"
+                    AutomationProperties.Name="{DynamicResource L.Print}">
+              <Grid ColumnDefinitions="22,10,*,Auto">
+                <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <Path Width="24" Height="24" Stretch="None" Classes="moreMenuIcon" Data="{StaticResource IconPrint}" />
+                </Viewbox>
+                <TextBlock Grid.Column="2" Classes="moreMenuLabel" Text="{DynamicResource L.Print}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="3" Classes="moreMenuHint" Text="Ctrl+P" />
+              </Grid>
+            </Button>
+
+            <Button x:Name="MoreSidebarItem"
+                    Classes="moreMenuItem"
+                    Command="{Binding ToggleSidebarCommand}"
+                    Click="OnMoreMenuActionClick"
+                    IsVisible="{Binding IsDocumentOpen}"
+                    AutomationProperties.Name="{Binding SidebarMenuLabel}">
+              <Grid ColumnDefinitions="22,10,*,Auto">
+                <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <Path Width="24" Height="24" Stretch="None" Classes="moreMenuIcon" Data="{StaticResource IconSidebar}" />
+                </Viewbox>
+                <TextBlock x:Name="MoreSidebarLabel"
+                           Grid.Column="2"
+                           Classes="moreMenuLabel"
+                           Text="{Binding SidebarMenuLabel}"
+                           TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </Button>
+
+            <Border Height="1"
+                    Margin="4,5"
+                    Background="{DynamicResource BorderBrush}"
+                    IsVisible="{Binding IsDocumentOpen}" />
+
+            <Button x:Name="MoreLanguageItem"
+                    Classes="moreMenuItem"
+                    Click="OnMoreLanguageItemClick"
+                    AutomationProperties.Name="{DynamicResource L.Language}">
+              <Grid ColumnDefinitions="22,10,*,Auto,Auto">
+                <Border Width="20"
+                        Height="20"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        CornerRadius="5"
+                        BorderThickness="1"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        Background="{DynamicResource SurfaceAltBrush}">
+                  <TextBlock Text="{Binding LanguageShortLabel}"
+                             FontSize="10.5"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource TextPrimaryBrush}"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Grid.Column="2" Classes="moreMenuLabel" Text="{DynamicResource L.Language}" />
+                <TextBlock Grid.Column="3" Classes="moreMenuValue" Text="{Binding LanguageMenuValue}" />
+                <Viewbox Grid.Column="4"
+                         Width="12"
+                         Height="12"
+                         Margin="5,0,0,0"
+                         VerticalAlignment="Center">
+                  <Path Width="24" Height="24" Stretch="None" Classes="moreMenuChevron" Data="{StaticResource IconChevronRight}" />
+                </Viewbox>
+              </Grid>
+            </Button>
+
+            <Button x:Name="MoreThemeItem"
+                    Classes="moreMenuItem"
+                    Click="OnMoreThemeItemClick"
+                    AutomationProperties.Name="{DynamicResource L.Theme}">
+              <Grid ColumnDefinitions="22,10,*,Auto,Auto">
+                <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <Path Width="24" Height="24" Stretch="None" Classes="moreMenuIcon" Data="{StaticResource IconMoon}" />
+                </Viewbox>
+                <TextBlock Grid.Column="2" Classes="moreMenuLabel" Text="{DynamicResource L.Theme}" />
+                <TextBlock Grid.Column="3" Classes="moreMenuValue" Text="{Binding ThemeMenuValue}" />
+                <Viewbox Grid.Column="4"
+                         Width="12"
+                         Height="12"
+                         Margin="5,0,0,0"
+                         VerticalAlignment="Center">
+                  <Path Width="24" Height="24" Stretch="None" Classes="moreMenuChevron" Data="{StaticResource IconChevronRight}" />
+                </Viewbox>
+              </Grid>
+            </Button>
+
+            <Border Height="1"
+                    Margin="4,5"
+                    Background="{DynamicResource BorderBrush}"
+                    IsVisible="{Binding IsDocumentOpen}" />
+
+            <Button x:Name="MoreDetailsItem"
+                    Classes="moreMenuItem"
+                    Click="OnMoreDetailsClick"
+                    IsVisible="{Binding IsDocumentOpen}"
+                    AutomationProperties.Name="{DynamicResource L.DocumentDetails}">
+              <Grid ColumnDefinitions="22,10,*">
+                <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <Path Width="24" Height="24" Stretch="None" Classes="moreMenuIcon" Data="{StaticResource IconInfo}" />
+                </Viewbox>
+                <TextBlock Grid.Column="2" Classes="moreMenuLabel" Text="{DynamicResource L.DocumentDetails}" />
+              </Grid>
+            </Button>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
+
+    <!-- Presentation mode covers every reader row and the ordinary fullscreen hint. -->
+    <views:PresentationOverlay x:Name="PresentationOverlay"
+                               Grid.RowSpan="4"
+                               ZIndex="420" />
   </Grid>
 </Window>

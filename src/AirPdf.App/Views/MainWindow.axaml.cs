@@ -50,6 +50,8 @@ public partial class MainWindow : Window
     private bool _handlingScrollChanged;
     private bool _tabStripWidthUpdatePending;
     private WindowState _windowStateBeforeFullScreen = WindowState.Normal;
+    private WindowState _windowStateBeforePresentation = WindowState.Normal;
+    private bool _presentationActive;
     private DispatcherTimer? _fullscreenHintTimer;
     private MainWindowViewModel? _dragTab;
     private Border? _dragTabBorder;
@@ -95,6 +97,7 @@ public partial class MainWindow : Window
         IPrintService? printService = null)
     {
         InitializeComponent();
+        PresentationOverlay.ExitRequested += (_, _) => ExitPresentation();
 
         _singlePageTemplate = (IDataTemplate)Resources["SinglePageItemTemplate"]!;
         _spreadPageTemplate = (IDataTemplate)Resources["SpreadPageItemTemplate"]!;
@@ -234,6 +237,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        CloseMoreMenu(restoreFocus: false);
+
+        if (_presentationActive)
+        {
+            ExitPresentation();
+        }
+
         if (_viewModel is not null)
         {
             CaptureScrollOffset();
@@ -284,7 +294,7 @@ public partial class MainWindow : Window
             tab.LeaveReadingMode();
         }
 
-        if (InfoButton.Flyout is Flyout { Content: Control infoContent })
+        if (Resources["DocumentDetailsFlyout"] is Flyout { Content: Control infoContent })
         {
             infoContent.DataContext = tab;
         }
@@ -350,6 +360,15 @@ public partial class MainWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        var chromeOrDocumentChanged = e.PropertyName is nameof(MainWindowViewModel.IsChromeVisible)
+            or nameof(MainWindowViewModel.IsDocumentOpen)
+            or nameof(MainWindowViewModel.IsReadingMode);
+        if (MoreMenuLayer.IsVisible && chromeOrDocumentChanged &&
+            (!_viewModel.IsChromeVisible || !_viewModel.IsDocumentOpen))
+        {
+            CloseMoreMenu(restoreFocus: false);
+        }
+
         if (e.PropertyName == nameof(MainWindowViewModel.IsTwoPageMode))
         {
             ApplyPageLayoutMode();
@@ -956,6 +975,11 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _fullscreenHintTimer?.Stop();
+        if (_presentationActive)
+        {
+            _presentationActive = false;
+            PresentationOverlay.Close();
+        }
 
         // The host owns every tab, so disposing it disposes each document handle.
         _tabs.PropertyChanged -= OnTabsPropertyChanged;
@@ -970,6 +994,10 @@ public partial class MainWindow : Window
     private void OnWindowSizeChanged(object? sender, SizeChangedEventArgs e)
     {
         var compact = e.NewSize.Width < 1000;
+        // The presentation entry adds one more view control to the right-hand group.
+        // A snug band keeps the trailing More button inside the window until the full
+        // toolbar fits again, without folding the fit-width/page shortcuts there.
+        var snug = e.NewSize.Width < 1180;
         if (compact)
         {
             if (!Toolbar.Classes.Contains("compact"))
@@ -980,6 +1008,17 @@ public partial class MainWindow : Window
         else
         {
             Toolbar.Classes.Remove("compact");
+        }
+        if (snug)
+        {
+            if (!Toolbar.Classes.Contains("snug"))
+            {
+                Toolbar.Classes.Add("snug");
+            }
+        }
+        else
+        {
+            Toolbar.Classes.Remove("snug");
         }
 
         // Fit width/page remain in the zoom menu, so the two shortcuts fold away rather
@@ -1261,6 +1300,112 @@ public partial class MainWindow : Window
 
     private void OnCloseWindowClick(object? sender, RoutedEventArgs e) => Close();
 
+    private void OnPresentClick(object? sender, RoutedEventArgs e) => EnterPresentation();
+
+    /// <summary>
+    /// Starts presentation from the page currently being read. The presentation owns a single
+    /// fitted page and its own controls; the normal reader state is hidden behind it and is
+    /// restored when the overlay closes.
+    /// </summary>
+    private void EnterPresentation()
+    {
+        if (_presentationActive
+            || _viewModel is null
+            || !_viewModel.IsDocumentOpen
+            || _viewModel.PageCount < 1)
+        {
+            return;
+        }
+
+        CloseMoreMenu(restoreFocus: false);
+        var startPage = Math.Clamp(_viewModel.CurrentPage, 1, _viewModel.PageCount);
+        _windowStateBeforePresentation = WindowState;
+        _presentationActive = true;
+
+        // If the previous full-screen reading hint is still up, it must not sit behind the
+        // presentation's own keyboard guide.
+        HideFullscreenHint();
+        _viewModel.HideReadingChrome();
+
+        // Enter the window's existing full-screen state first. That gives the overlay its
+        // final layout bounds, and the normal chrome stays out of the way. The old reading
+        // zoom and window state are restored when the overlay closes.
+        if (WindowState != WindowState.FullScreen)
+        {
+            WindowState = WindowState.FullScreen;
+        }
+
+        PresentationOverlay.Start(
+            startPage,
+            _viewModel.PageCount,
+            _viewModel.CreatePresentationPage,
+            _services.Localization);
+
+        if (!PresentationOverlay.IsOpen)
+        {
+            _presentationActive = false;
+            if (WindowState == WindowState.FullScreen)
+            {
+                WindowState = _windowStateBeforePresentation;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ends presentation and restores the window state from before it started. With
+    /// <paramref name="restoreWindowState"/> false (an OS-initiated exit from full-screen),
+    /// the window is simply left where the OS put it.
+    /// </summary>
+    private void ExitPresentation(bool restoreWindowState = true)
+    {
+        if (!_presentationActive)
+        {
+            return;
+        }
+
+        _presentationActive = false;
+        var exitPage = PresentationOverlay.CurrentPageNumber;
+        PresentationOverlay.Close();
+
+        if (restoreWindowState)
+        {
+            var previous = _windowStateBeforePresentation;
+            if (WindowState != previous)
+            {
+                WindowState = previous;
+            }
+            else if (WindowState == WindowState.FullScreen)
+            {
+                // Presentation was started from F11 full-screen reading, so the window never
+                // changed state. Show the normal reading hint again just as F11 would.
+                ShowFullscreenHint();
+            }
+            else
+            {
+                HideFullscreenHint();
+            }
+        }
+
+        if (_viewModel is { IsDocumentOpen: true }
+            && exitPage >= 1
+            && exitPage != _viewModel.CurrentPage)
+        {
+            // Presentation pages are rendered independently, so bring the normal reader to
+            // the page that was on screen when the user left the show.
+            _viewModel.NavigateToPage(exitPage);
+        }
+
+        Dispatcher.UIThread.Post(
+            () =>
+            {
+                if (!_presentationActive && _viewModel is { IsDocumentOpen: true })
+                {
+                    PagesList.Focus();
+                }
+            },
+            DispatcherPriority.Loaded);
+    }
+
     private void ToggleFullScreen()
     {
         if (WindowState == WindowState.FullScreen)
@@ -1307,7 +1452,7 @@ public partial class MainWindow : Window
                 Dispatcher.UIThread.Post(
                     () =>
                     {
-                        if (WindowState != WindowState.FullScreen)
+                        if (WindowState != WindowState.FullScreen || _presentationActive)
                         {
                             return;
                         }
@@ -1350,15 +1495,26 @@ public partial class MainWindow : Window
 
         if (change.Property == WindowStateProperty)
         {
+            var leftPresentationFullScreen =
+                _presentationActive && WindowState != WindowState.FullScreen;
             UpdateWindowStateVisuals();
 
             if (WindowState == WindowState.FullScreen)
             {
-                ShowFullscreenHint();
+                if (!_presentationActive)
+                {
+                    ShowFullscreenHint();
+                }
             }
             else
             {
                 HideFullscreenHint();
+                if (leftPresentationFullScreen)
+                {
+                    // An OS window gesture took the window out of full-screen. Leave
+                    // presentation cleanly instead of showing a non-full-screen show.
+                    ExitPresentation(restoreWindowState: false);
+                }
             }
         }
     }
@@ -2433,6 +2589,11 @@ public partial class MainWindow : Window
 
     private async void OnSelectionPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        if (_presentationActive)
+        {
+            return;
+        }
+
         // A press while a context menu is open belongs to the menu: close it and let the click
         // fall through. Marking it handled here is what kept the menu on screen, because the
         // popup never saw the press it dismisses itself with.
@@ -2633,7 +2794,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void UpdateReadingChromeFromPointer(PointerEventArgs e)
     {
-        if (_viewModel is null || !_viewModel.IsReadingMode)
+        if (_presentationActive || _viewModel is null || !_viewModel.IsReadingMode)
         {
             return;
         }
@@ -2658,6 +2819,11 @@ public partial class MainWindow : Window
 
     private void OnSelectionPointerMoved(object? sender, PointerEventArgs e)
     {
+        if (_presentationActive)
+        {
+            return;
+        }
+
         UpdateReadingChromeFromPointer(e);
         UpdateToolCursor(e);
 
@@ -2832,6 +2998,11 @@ public partial class MainWindow : Window
     /// </summary>
     private void OnPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
     {
+        if (_presentationActive)
+        {
+            return;
+        }
+
         if (_inkStroke is not { } drawing)
         {
             return;
@@ -2842,6 +3013,11 @@ public partial class MainWindow : Window
     }
     private void OnSelectionPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
+        if (_presentationActive)
+        {
+            return;
+        }
+
         if (_erasing is not null)
         {
             _erasing = null;
@@ -2994,12 +3170,247 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnLanguageMenuItemClick(object? sender, RoutedEventArgs e)
+    private void OnMoreButtonClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is MenuItem { Tag: string language })
+        if (MoreMenuLayer.IsVisible)
+        {
+            CloseMoreMenu(method: MoreButton.IsPointerOver
+                ? NavigationMethod.Pointer
+                : NavigationMethod.Directional);
+            return;
+        }
+
+        OpenMoreMenu();
+    }
+
+    private void OpenMoreMenu()
+    {
+        if (_presentationActive)
+        {
+            return;
+        }
+
+        CloseMoreSubmenu();
+        MoreMenuLayer.IsVisible = true;
+        MoreButton.Classes.Set("active", true);
+        MoreMenuOpenDot.IsVisible = true;
+        MoreMenuLayer.UpdateLayout();
+
+        // Move focus into the menu even for a pointer opener. NavigationMethod.Pointer
+        // keeps the focus adorner quiet for mouse users while screen readers still get
+        // the menu; keyboard openers get the usual visible keyboard focus.
+        var first = VisibleMoreMenuRows().FirstOrDefault();
+        if (first is not null)
+        {
+            first.Focus(
+                MoreButton.IsPointerOver ? NavigationMethod.Pointer : NavigationMethod.Directional,
+                KeyModifiers.None);
+        }
+    }
+
+    private void CloseMoreMenu(bool restoreFocus = true, NavigationMethod method = NavigationMethod.Unspecified)
+    {
+        if (!MoreMenuLayer.IsVisible)
+        {
+            return;
+        }
+
+        CloseMoreSubmenu();
+        MoreMenuLayer.IsVisible = false;
+        MoreButton.Classes.Set("active", false);
+        MoreMenuOpenDot.IsVisible = false;
+        if (restoreFocus)
+        {
+            MoreButton.Focus(method, KeyModifiers.None);
+        }
+    }
+
+    private void OnMoreMenuDismissPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!MoreMenuLayer.IsVisible)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        CloseMoreMenu(method: NavigationMethod.Pointer);
+    }
+
+    private Button[] VisibleMoreMenuRows() => new[]
+    {
+        MorePrintItem, MoreSidebarItem, MoreLanguageItem, MoreThemeItem, MoreDetailsItem
+    }.Where(row => row.IsVisible).ToArray();
+
+    private Button[] VisibleSubmenuOptions()
+    {
+        if (MoreLanguageOptions.IsVisible)
+        {
+            return new[] { MoreEnglishOption, MoreChineseOption }.Where(option => option.IsVisible).ToArray();
+        }
+
+        return MoreThemeOptions.IsVisible
+            ? new[] { MoreSystemThemeOption, MoreLightThemeOption, MoreDarkThemeOption, MoreHighContrastThemeOption }
+            : [];
+    }
+
+    private void OnMoreLanguageItemClick(object? sender, RoutedEventArgs e)
+    {
+        if (MoreLanguageOptions.IsVisible)
+        {
+            var viaPointer = sender is Control { IsPointerOver: true };
+            CloseMoreSubmenu();
+            MoreLanguageItem.Focus(
+                viaPointer ? NavigationMethod.Pointer : NavigationMethod.Directional,
+                KeyModifiers.None);
+            return;
+        }
+
+        OpenMoreSubmenu(language: true, viaPointer: sender is Control { IsPointerOver: true });
+    }
+
+    private void OnMoreThemeItemClick(object? sender, RoutedEventArgs e)
+    {
+        if (MoreThemeOptions.IsVisible)
+        {
+            var viaPointer = sender is Control { IsPointerOver: true };
+            CloseMoreSubmenu();
+            MoreThemeItem.Focus(
+                viaPointer ? NavigationMethod.Pointer : NavigationMethod.Directional,
+                KeyModifiers.None);
+            return;
+        }
+
+        OpenMoreSubmenu(language: false, viaPointer: sender is Control { IsPointerOver: true });
+    }
+
+    private void OpenMoreSubmenu(bool language, bool viaPointer)
+    {
+        MoreLanguageOptions.IsVisible = language;
+        MoreThemeOptions.IsVisible = !language;
+        MoreLanguageItem.Classes.Set("subOpen", language);
+        MoreThemeItem.Classes.Set("subOpen", !language);
+        MoreSubmenuPanel.IsVisible = true;
+        MoreMenuCards.UpdateLayout();
+
+        var row = language ? MoreLanguageItem : MoreThemeItem;
+        var top = row.TranslatePoint(new Point(0, 0), MoreMenuCards)?.Y ?? 0;
+        MoreSubmenuPanel.Margin = new Thickness(0, Math.Max(0, top - 5), 0, 0);
+        MoreMenuCards.UpdateLayout();
+
+        var selected = language
+            ? (_viewModel.IsChineseLanguage ? MoreChineseOption : MoreEnglishOption)
+            : _viewModel.IsSystemTheme ? MoreSystemThemeOption
+            : _viewModel.IsThemeLightMode ? MoreLightThemeOption
+            : _viewModel.IsThemeDarkMode ? MoreDarkThemeOption
+            : MoreHighContrastThemeOption;
+        selected.Focus(
+            viaPointer ? NavigationMethod.Pointer : NavigationMethod.Directional,
+            KeyModifiers.None);
+    }
+
+    private void CloseMoreSubmenu()
+    {
+        MoreLanguageOptions.IsVisible = false;
+        MoreThemeOptions.IsVisible = false;
+        MoreSubmenuPanel.IsVisible = false;
+        MoreLanguageItem.Classes.Set("subOpen", false);
+        MoreThemeItem.Classes.Set("subOpen", false);
+    }
+
+    private void OnMoreMenuActionClick(object? sender, RoutedEventArgs e) =>
+        CloseMoreMenu(method: sender is Control { IsPointerOver: true }
+            ? NavigationMethod.Pointer
+            : NavigationMethod.Directional);
+
+    private void OnMoreLanguageOptionClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string language })
         {
             _viewModel.SetLanguageCommand.Execute(language);
         }
+
+        CloseMoreMenu(method: sender is Control { IsPointerOver: true }
+            ? NavigationMethod.Pointer
+            : NavigationMethod.Directional);
+    }
+
+    private void OnMoreThemeOptionClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string mode })
+        {
+            _viewModel.SetThemeCommand.Execute(mode);
+        }
+
+        CloseMoreMenu(method: sender is Control { IsPointerOver: true }
+            ? NavigationMethod.Pointer
+            : NavigationMethod.Directional);
+    }
+
+    private void OnMoreDetailsClick(object? sender, RoutedEventArgs e)
+    {
+        CloseMoreMenu(restoreFocus: false);
+        if (Resources["DocumentDetailsFlyout"] is Flyout details)
+        {
+            details.ShowAt(MoreButton);
+        }
+    }
+
+    /// <summary>
+    /// Handles the menu's arrow and escape keys. Returns false for keys that the focused
+    /// button itself must see (Enter and Space raise its Click event).
+    /// </summary>
+    private bool HandleMoreMenuKeyDown(KeyEventArgs e)
+    {
+        if (!MoreMenuLayer.IsVisible)
+        {
+            return false;
+        }
+
+        if (e.Key == Key.Escape)
+        {
+            if (MoreSubmenuPanel.IsVisible)
+            {
+                var parent = MoreLanguageOptions.IsVisible ? MoreLanguageItem : MoreThemeItem;
+                CloseMoreSubmenu();
+                parent.Focus(NavigationMethod.Directional, KeyModifiers.None);
+            }
+            else
+            {
+                CloseMoreMenu(method: NavigationMethod.Directional);
+            }
+
+            return true;
+        }
+
+        if (e.Key == Key.Left && MoreSubmenuPanel.IsVisible)
+        {
+            var parent = MoreLanguageOptions.IsVisible ? MoreLanguageItem : MoreThemeItem;
+            CloseMoreSubmenu();
+            parent.Focus(NavigationMethod.Directional, KeyModifiers.None);
+            return true;
+        }
+
+        if (e.Key is not (Key.Up or Key.Down or Key.Tab))
+        {
+            return false;
+        }
+
+        var options = VisibleSubmenuOptions();
+        var targets = options.Length > 0 ? options : VisibleMoreMenuRows();
+        if (targets.Length == 0)
+        {
+            return false;
+        }
+
+        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control;
+        var index = Array.IndexOf(targets, focused);
+        var forward = e.Key != Key.Up &&
+                      !(e.Key == Key.Tab && e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+        var next = index < 0
+            ? (forward ? 0 : targets.Length - 1)
+            : (index + (forward ? 1 : -1) + targets.Length) % targets.Length;
+        targets[next].Focus(NavigationMethod.Directional, KeyModifiers.None);
+        return true;
     }
 
     private void OnInfoFlyoutOpened(object? sender, EventArgs e)
@@ -3895,6 +4306,12 @@ public partial class MainWindow : Window
     }
     private void OnPagesPointerWheel(object? sender, PointerWheelEventArgs e)
     {
+        if (_presentationActive)
+        {
+            e.Handled = true;
+            return;
+        }
+
         if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
         {
             return;
@@ -3914,6 +4331,40 @@ public partial class MainWindow : Window
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
+        if (_presentationActive)
+        {
+            // The overlay owns all presentation keys. When its interval popover is open
+            // it returns false for Tab/Enter/Space so the focused option can handle them.
+            if (PresentationOverlay.HandleKeyDown(e))
+            {
+                e.Handled = true;
+            }
+
+            return;
+        }
+
+        if (MoreMenuLayer.IsVisible)
+        {
+            // The menu owns the keyboard while it is open. Returning here keeps reader
+            // shortcuts (F5, Ctrl+P, Ctrl+Tab...) from changing the document underneath it.
+            // Enter and Space are intentionally not marked handled so the focused row can act.
+            if (HandleMoreMenuKeyDown(e))
+            {
+                e.Handled = true;
+            }
+
+            return;
+        }
+
+        if (e.Key == Key.F5
+            && _viewModel is { IsDocumentOpen: true }
+            && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) == 0)
+        {
+            e.Handled = true;
+            EnterPresentation();
+            return;
+        }
+
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) ||
                    e.KeyModifiers.HasFlag(KeyModifiers.Meta);
 
@@ -4207,6 +4658,13 @@ public partial class MainWindow : Window
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
+        if (_presentationActive)
+        {
+            e.DragEffects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
         var pdf = GetDroppedPdf(e);
         e.DragEffects = pdf is null ? DragDropEffects.None : DragDropEffects.Copy;
         _viewModel.IsDragOver = pdf is not null;
@@ -4215,11 +4673,22 @@ public partial class MainWindow : Window
 
     private void OnDragLeave(object? sender, RoutedEventArgs e)
     {
+        if (_presentationActive)
+        {
+            return;
+        }
+
         _viewModel.IsDragOver = false;
     }
 
     private void OnDrop(object? sender, DragEventArgs e)
     {
+        if (_presentationActive)
+        {
+            e.Handled = true;
+            return;
+        }
+
         _viewModel.IsDragOver = false;
         var path = GetDroppedPdf(e);
         if (path is not null)

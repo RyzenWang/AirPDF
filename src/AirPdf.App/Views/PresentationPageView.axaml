@@ -1,0 +1,45 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AirPdf.App.ViewModels"
+             x:Class="AirPdf.App.Views.PresentationPageView"
+             x:DataType="vm:PageViewModel">
+  <!-- Presentation slides show the page only: no selection, search, ink or OCR overlays.
+       The page view model is an independent render so the reader's zoom and two-page
+       state are never touched. -->
+  <Border Background="#F6F2EA"
+          CornerRadius="2"
+          ClipToBounds="True"
+          BoxShadow="0 26 72 0 #80000000">
+    <Panel>
+      <Image x:Name="PageImage"
+             Source="{Binding Image}"
+             Stretch="Fill"
+             RenderOptions.BitmapInterpolationMode="HighQuality" />
+
+      <Border IsVisible="{Binding ShowPlaceholder}"
+              Background="{DynamicResource PagePlaceholderBrush}">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+          <ProgressBar IsIndeterminate="{Binding IsRendering}"
+                       IsVisible="{Binding IsRendering}"
+                       Width="88" />
+          <TextBlock Text="{Binding PagePlaceholderText}"
+                     Foreground="{DynamicResource TextTertiaryBrush}"
+                     FontSize="12"
+                     HorizontalAlignment="Center" />
+        </StackPanel>
+      </Border>
+
+      <Border IsVisible="{Binding HasRenderError}"
+              Background="{DynamicResource DangerSoftBrush}"
+              CornerRadius="6"
+              Margin="14"
+              Padding="14"
+              VerticalAlignment="Bottom">
+        <TextBlock Text="{Binding RenderError}"
+                   Foreground="{DynamicResource DangerBrush}"
+                   TextWrapping="Wrap"
+                   FontSize="12" />
+      </Border>
+    </Panel>
+  </Border>
+</UserControl>

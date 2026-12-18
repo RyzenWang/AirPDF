@@ -2150,6 +2150,36 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.False(context.ViewModel.ShowDarkThemeIcon);
     }
 
+    [AvaloniaFact]
+    public void ThemeMode_SetCommandSelectsTheExactMenuChoice()
+    {
+        using var context = new TestContext();
+        context.Services.Theme.Set(ThemeService.SystemMode, persist: false);
+
+        context.ViewModel.SetThemeCommand.Execute(ThemeService.DarkMode);
+        Assert.Equal(ThemeService.DarkMode, context.Services.Theme.Mode);
+        Assert.True(context.ViewModel.IsDarkTheme);
+        Assert.True(context.ViewModel.IsThemeDarkMode);
+        Assert.False(context.ViewModel.IsThemeLightMode);
+        Assert.False(context.ViewModel.IsSystemTheme);
+        Assert.False(context.ViewModel.IsHighContrastTheme);
+        Assert.Equal(
+            context.Services.Localization.T(ThemeService.ModeLabelKey(ThemeService.DarkMode)),
+            context.ViewModel.ThemeMenuValue);
+
+        context.ViewModel.SetThemeCommand.Execute(ThemeService.HighContrastMode);
+        Assert.Equal(ThemeService.HighContrastMode, context.Services.Theme.Mode);
+        Assert.True(context.ViewModel.IsHighContrastTheme);
+        Assert.False(context.ViewModel.IsThemeDarkMode);
+        Assert.False(context.ViewModel.IsThemeLightMode);
+
+        context.ViewModel.SetThemeCommand.Execute(ThemeService.LightMode);
+        Assert.Equal(ThemeService.LightMode, context.Services.Theme.Mode);
+        Assert.False(context.ViewModel.IsDarkTheme);
+        Assert.True(context.ViewModel.IsThemeLightMode);
+        Assert.False(context.ViewModel.IsThemeDarkMode);
+    }
+
     [Fact]
     public void ThemeCycle_SkipsTheExplicitModeMatchingTheSystemAppearance()
     {

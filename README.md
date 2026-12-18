@@ -83,6 +83,20 @@ document.
   maximized state and all chrome. Right-click the empty titlebar area or press `Alt+Space` for the native window
   menu, and the window buttons dim while the window is inactive. macOS and Linux keep their
   native window frame.
+- **Presentation playback** — the ▶ toolbar button or `F5` starts a full-screen show from the
+  current page. Every page dwells for 2 seconds by default, measured after the page settles
+  (the 320 ms push/fade transition comes on top); the dock offers 2, 5, 10 and 15 second
+  intervals. It shows a countdown ring, pause/resume, manual page controls and exit. While
+  playing, the dock hides after 2.4 seconds of pointer inactivity (the first-entry key hint
+  fades after 4.2 seconds) and returns on pointer movement or any playback key. `Space`
+  pauses or resumes, arrow keys turn pages, and `Esc` or `F11` leaves the show. The last page
+  stops playback and offers Replay from start and Exit instead of looping. Leaving restores
+  the previous window state and zoom and lands the reader on the page that was showing.
+  Animations follow the OS reduced-motion setting.
+- **More menu** — the `⋯` button at the far right of the toolbar holds Print, Hide/Show
+  sidebar, Language, Theme and Document details. Search, OCR, presentation playback and
+  single/two-page view stay on the toolbar. Language and Theme show their current value and
+  open checked submenus to the left; the menu works with arrow keys, Tab, Enter and Escape.
 - **Page navigation on the left** — previous/next and the current-page box sit at the far
   left of the toolbar, aligned with the thumbnail rail; editing and zoom tools stay centred.
 - **Single-page and two-page views** — the toolbar view button shows one page per row by
@@ -108,7 +122,7 @@ document.
 - **Remembers your zoom** too — fit width, fit page, or an exact factor, per
   document.
 - **Zoom** with fit width, fit page, actual size, presets, and `Ctrl` + wheel.
-- **Printing (Windows, Linux, macOS)** — `Ctrl+P` or the toolbar button opens a print dialog with a
+- **Printing (Windows, Linux, macOS)** — `Ctrl+P` or **More → Print** opens a print dialog with a
   live preview: printer, copies, portrait or landscape, all pages or a typed range, and colour.
   On Windows, 「Use the system print dialog…」 opens the native property sheet for paper size,
   duplex and other driver settings; on Linux and macOS the snapshot goes to CUPS with `lp`. The job
@@ -116,7 +130,8 @@ document.
   too, and the reader keeps scrolling while the job spools. Page progress and a cancel button
   live in the status bar.
 - **Password-protected PDFs** with a proper unlock prompt.
-- **Light, dark, and high-contrast themes**, following the system on first launch.
+- **Light, dark, and high-contrast themes**, following the system on first launch, chosen from
+  **More → Theme**.
 - **Status bar** with the page position and a reading-progress percentage.
 - **Highlights, underlines, strikethrough, squiggly underlines, ink, and notes** — select text
   and use the floating markup bar to highlight it, underline it, strike it through, or add a
@@ -161,7 +176,7 @@ document.
 - **Accessible controls** — toolbar buttons, inputs, and lists expose names to
   screen readers.
 - **English by default, Simplified Chinese on demand** — switch live from the
-  toolbar or with `Ctrl+Shift+L`.
+  **More → Language** menu or with `Ctrl+Shift+L`.
 - **Drag and drop**, command-line opening, and a recent-files shelf.
 - **Automatic updates** in installed Velopack builds: they check GitHub, download in the
   background, and offer a restart. Microsoft Store builds update through the Store; portable
@@ -330,6 +345,7 @@ gh workflow run signing-check.yml --repo RyzenWang/AirPDF
 | `Ctrl+2` | Fit width |
 | `Ctrl` + wheel | Zoom |
 | `Ctrl+Shift+L` | Toggle English / 简体中文 |
+| `F5` | Play presentation from the current page |
 | `F11` | Toggle full screen |
 | `↑` / `↓` | Scroll up or down a step |
 | `Page Up` / `Page Down` | Scroll up or down a screen |

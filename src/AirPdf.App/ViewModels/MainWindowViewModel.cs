@@ -679,6 +679,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         "L.ThemeTooltipFormat",
         _localization.T(ThemeService.ModeLabelKey(_theme.Mode)));
 
+    /// <summary>Current values and explicit choices shown by the toolbar More menu.</summary>
+    public bool IsChineseLanguage => _localization.IsChinese;
+
+    public bool IsEnglishLanguage => !_localization.IsChinese;
+
+    public string LanguageMenuValue => _localization.IsChinese ? "简体中文" : "English";
+
+    public bool IsThemeLightMode =>
+        string.Equals(_theme.Mode, ThemeService.LightMode, StringComparison.Ordinal);
+
+    public bool IsThemeDarkMode =>
+        string.Equals(_theme.Mode, ThemeService.DarkMode, StringComparison.Ordinal);
+
+    public string ThemeMenuValue => _localization.T(ThemeService.ModeLabelKey(_theme.Mode));
+
+    /// <summary>Names the action rather than the setting: "Hide sidebar" or "Show sidebar".</summary>
+    public string SidebarMenuLabel =>
+        _localization.T(IsSidebarShown ? "L.HideSidebar" : "L.ShowSidebar");
+
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
 
     public string ErrorMessage
@@ -878,6 +897,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private void ToggleTheme() => _theme.Cycle();
+
+    [RelayCommand]
+    private void SetTheme(string? mode) => _theme.Set(mode ?? ThemeService.SystemMode, persist: true);
 
     /// <summary>Opens a second, empty window.</summary>
     [RelayCommand]
@@ -4930,6 +4952,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Applies the current zoom before a newly realised page view activates it.</summary>
     public void ApplyCurrentZoom(PageViewModel page) => page.ApplyZoom(PageDisplayScale);
 
+    /// <summary>
+    /// Creates an independent page view model for presentation mode. It shares the resident
+    /// document session (so annotations are included) but has its own zoom and bitmap, leaving
+    /// the reader's zoom, two-page layout and scroll state untouched.
+    /// </summary>
+    public PageViewModel? CreatePresentationPage(int pageNumber)
+    {
+        if (_pageRenderer is null || pageNumber < 1 || pageNumber > Pages.Count)
+        {
+            return null;
+        }
+
+        var source = Pages[pageNumber - 1];
+        return new PageViewModel(
+            _pageRenderer,
+            new PdfPageInfo(source.Number, source.WidthPoints, source.HeightPoints),
+            _localization);
+    }
+
     private void OnPageBitmapChanged(object? sender, EventArgs e)
     {
         if (sender is not PageViewModel page)
@@ -5201,6 +5242,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsWelcomeVisible));
         OnPropertyChanged(nameof(IsPrintAvailable));
         OnPropertyChanged(nameof(IsSidebarShown));
+        OnPropertyChanged(nameof(SidebarMenuLabel));
         OnPropertyChanged(nameof(CanGoPrevious));
         OnPropertyChanged(nameof(CanGoNext));
         OnPropertyChanged(nameof(CanAddTextHere));
@@ -5212,13 +5254,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         PrintCommand.NotifyCanExecuteChanged();
     }
 
-    partial void OnIsSidebarVisibleChanged(bool value) => OnPropertyChanged(nameof(IsSidebarShown));
+    partial void OnIsSidebarVisibleChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsSidebarShown));
+        OnPropertyChanged(nameof(SidebarMenuLabel));
+    }
 
     partial void OnIsReadingModeChanged(bool value)
     {
         OnPropertyChanged(nameof(IsChromeVisible));
         OnPropertyChanged(nameof(IsStatusBarVisible));
         OnPropertyChanged(nameof(IsSidebarShown));
+        OnPropertyChanged(nameof(SidebarMenuLabel));
     }
 
     partial void OnIsReadingChromeRevealedChanged(bool value) =>
@@ -5295,6 +5342,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowLightThemeIcon));
         OnPropertyChanged(nameof(ShowDarkThemeIcon));
         OnPropertyChanged(nameof(ShowHighContrastThemeIcon));
+        OnPropertyChanged(nameof(IsThemeLightMode));
+        OnPropertyChanged(nameof(IsThemeDarkMode));
+        OnPropertyChanged(nameof(ThemeMenuValue));
         OnPropertyChanged(nameof(ThemeTooltip));
     }
 
@@ -5356,6 +5406,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
         OnPropertyChanged(nameof(LanguageShortLabel));
+        OnPropertyChanged(nameof(IsChineseLanguage));
+        OnPropertyChanged(nameof(IsEnglishLanguage));
+        OnPropertyChanged(nameof(LanguageMenuValue));
+        OnPropertyChanged(nameof(ThemeMenuValue));
+        OnPropertyChanged(nameof(SidebarMenuLabel));
         OnPropertyChanged(nameof(PageStatusText));
         OnPropertyChanged(nameof(PageCountText));
         OnPropertyChanged(nameof(SelectionStatus));
