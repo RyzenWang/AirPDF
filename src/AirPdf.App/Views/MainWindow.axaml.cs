@@ -52,6 +52,7 @@ public partial class MainWindow : Window
     private WindowState _windowStateBeforeFullScreen = WindowState.Normal;
     private WindowState _windowStateBeforePresentation = WindowState.Normal;
     private bool _presentationActive;
+    private int _presentationExitToastGeneration;
     private DispatcherTimer? _fullscreenHintTimer;
     private MainWindowViewModel? _dragTab;
     private Border? _dragTabBorder;
@@ -1344,6 +1345,8 @@ public partial class MainWindow : Window
         // presentation's own keyboard guide.
         HideFullscreenHint();
         _viewModel.HideReadingChrome();
+        _presentationExitToastGeneration++;
+        PresentationExitToast.IsVisible = false;
 
         // Enter the window's existing full-screen state first. That gives the overlay its
         // final layout bounds, and the normal chrome stays out of the way. The old reading
@@ -1382,6 +1385,7 @@ public partial class MainWindow : Window
         }
 
         _presentationActive = false;
+        var clearedInkStrokes = PresentationOverlay.TemporaryStrokeCount;
         var exitPage = PresentationOverlay.CurrentPageNumber;
         PresentationOverlay.Close();
 
@@ -1413,6 +1417,11 @@ public partial class MainWindow : Window
             _viewModel.NavigateToPage(exitPage);
         }
 
+        if (_viewModel is { IsDocumentOpen: true })
+        {
+            ShowPresentationExitToast(clearedInkStrokes);
+        }
+
         Dispatcher.UIThread.Post(
             () =>
             {
@@ -1422,6 +1431,25 @@ public partial class MainWindow : Window
                 }
             },
             DispatcherPriority.Loaded);
+    }
+
+    private void ShowPresentationExitToast(int clearedInkStrokes)
+    {
+        var localization = _services.Localization;
+        PresentationExitToastText.Text = clearedInkStrokes > 0
+            ? localization.Format("L.PresentExitStatusFormat", clearedInkStrokes)
+            : localization.T("L.PresentExitStatusClean");
+        PresentationExitToast.IsVisible = true;
+        var generation = ++_presentationExitToastGeneration;
+        DispatcherTimer.RunOnce(
+            () =>
+            {
+                if (generation == _presentationExitToastGeneration)
+                {
+                    PresentationExitToast.IsVisible = false;
+                }
+            },
+            TimeSpan.FromSeconds(4.5));
     }
 
     private void ToggleFullScreen()

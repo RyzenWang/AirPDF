@@ -352,7 +352,8 @@ public sealed class EndToEndTests : IDisposable
         _window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.None);
         await WaitAsync(() => overlay!.IsOpen && _window.WindowState == WindowState.FullScreen, 10_000);
         Assert.True(overlay!.IsOpen);
-        Assert.Equal(PresentationStatus.Playing, overlay.Status);
+        Assert.Equal(PresentationStatus.Manual, overlay.Status);
+        Assert.Equal(PresentationTool.Browse, overlay.Tool);
         Assert.Equal(2, overlay.CurrentPageNumber);
         Assert.Equal(PresentationOverlay.DefaultIntervalMilliseconds, overlay.IntervalMilliseconds);
 
@@ -366,6 +367,18 @@ public sealed class EndToEndTests : IDisposable
         Assert.False(statusBar.IsVisible);
         Assert.False(sidebar.IsVisible);
         Assert.False(_window.FindControl<Border>("FullscreenHint")!.IsVisible);
+
+        // The new default is manual browsing: nothing advances until the presenter asks
+        // for autoplay.
+        await Task.Delay(2_400);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, overlay.CurrentPageNumber);
+        Assert.Equal(PresentationStatus.Manual, overlay.Status);
+        Assert.True(overlay.IsDockVisible);
+
+        _window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+        await WaitAsync(() => overlay.Status == PresentationStatus.Playing, 2_000);
+        Assert.Equal(2, overlay.CurrentPageNumber);
 
         // Default two seconds per page, plus the 320 ms transition before the next dwell.
         await WaitForPresentationPageAsync(overlay, 3, 8_000);
@@ -433,9 +446,8 @@ public sealed class EndToEndTests : IDisposable
         await WaitAsync(() => overlay.Status == PresentationStatus.Ended, 8_000);
         Assert.Equal(PresentationStatus.Ended, overlay.Status);
         Assert.True(overlay.IsDockVisible);
-        Assert.False(overlay.FindControl<StackPanel>("DockPlay")!.IsVisible);
-        Assert.True(overlay.FindControl<StackPanel>("DockEnded")!.IsVisible);
-        Assert.True(overlay.FindControl<Button>("ReplayButton")!.IsEnabled);
+        Assert.True(overlay.FindControl<StackPanel>("DockPlay")!.IsVisible);
+        Assert.False(overlay.FindControl<StackPanel>("DockEnded")!.IsVisible);
 
         // Space at the end state replays from page 1.
         _window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
@@ -455,6 +467,190 @@ public sealed class EndToEndTests : IDisposable
         Assert.True(sidebar.IsVisible);
         await WaitAsync(() => document.CurrentPage == 1, 4_000);
         Assert.Equal(1, document.CurrentPage);
+    }
+
+    [AvaloniaFact]
+    public async Task PresentationV2_KeepsInkTemporaryAndSupportsToolsSelectionMoveAndZoom()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 0);
+        var annotationsBefore = document.HasUnsavedAnnotations;
+        var overlay = _window.FindControl<PresentationOverlay>("PresentationOverlay")!;
+
+        document.NavigateToPage(2);
+        await WaitAsync(() => document.CurrentPage == 2);
+        _window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.None);
+        await WaitAsync(() => overlay.IsOpen, 10_000);
+        await WaitAsync(() => overlay.CurrentPageBounds.Width > 100, 2_000);
+        Assert.Equal(PresentationStatus.Manual, overlay.Status);
+
+        // Starting autoplay and then taking the ink tool pauses the countdown instead of
+        // letting the page change under the stroke.
+        _window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+        await WaitAsync(() => overlay.Status == PresentationStatus.Playing, 2_000);
+        _window.KeyPressQwerty(PhysicalKey.P, RawInputModifiers.None);
+        Assert.Equal(PresentationTool.Ink, overlay.Tool);
+        Assert.Equal(PresentationStatus.Paused, overlay.Status);
+        await Task.Delay(2_300);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, overlay.CurrentPageNumber);
+
+        var start = PresentationPagePoint(overlay, 0.25, 0.40);
+        var end = PresentationPagePoint(overlay, 0.65, 0.40);
+        _window.MouseMove(start);
+        _window.MouseDown(start, MouseButton.Left);
+        for (var i = 1; i <= 12; i++)
+        {
+            _window.MouseMove(new Point(
+                start.X + (end.X - start.X) * i / 12,
+                start.Y + (end.Y - start.Y) * i / 12));
+        }
+
+        _window.MouseUp(end, MouseButton.Left);
+        await WaitAsync(() => overlay.TemporaryStrokeCount == 1, 2_000);
+        Assert.True(overlay.FindControl<Button>("UndoToolButton")!.IsEnabled);
+        Assert.True(overlay.FindControl<Border>("TempNote")!.IsVisible);
+
+        _window.KeyPressQwerty(PhysicalKey.V, RawInputModifiers.None);
+        Assert.Equal(PresentationTool.Browse, overlay.Tool);
+        var middle = PresentationPagePoint(overlay, 0.45, 0.40);
+        await ClickWindowPointAsync(middle);
+        await WaitAsync(() => overlay.SelectedStrokeIndex == 0, 2_000);
+
+        var toolbar = overlay.FindControl<Border>("SelectionToolbar")!;
+        Assert.True(toolbar.IsVisible);
+        var toolbarTexts = toolbar.GetVisualDescendants().OfType<TextBlock>()
+            .Select(text => text.Text)
+            .Where(text => !string.IsNullOrWhiteSpace(text))
+            .ToList();
+        Assert.Equal(2, toolbarTexts.Count);
+        Assert.Contains(_services.Localization.T("L.PresentSelectionMove"), toolbarTexts);
+        Assert.Contains(_services.Localization.T("L.PresentSelectionDelete"), toolbarTexts);
+
+        var selectionBox = overlay.FindControl<Border>("SelectionBox")!;
+        var inkLayer = overlay.FindControl<Canvas>("InkLayer")!;
+        var leftBefore = Canvas.GetLeft(selectionBox);
+        var inkBefore = inkLayer.Children.OfType<Avalonia.Controls.Shapes.Path>()
+            .Single().Data!.Bounds;
+
+        _window.MouseDown(middle, MouseButton.Left);
+        for (var i = 1; i <= 8; i++)
+        {
+            _window.MouseMove(new Point(middle.X + 50d * i / 8, middle.Y + 30d * i / 8));
+        }
+
+        _window.MouseUp(new Point(middle.X + 50, middle.Y + 30), MouseButton.Left);
+        await WaitAsync(() => Canvas.GetLeft(selectionBox) > leftBefore + 20, 2_000);
+        Assert.Equal(0, overlay.SelectedStrokeIndex);
+        Assert.Equal(1, overlay.TemporaryStrokeCount);
+        var inkAfter = inkLayer.Children.OfType<Avalonia.Controls.Shapes.Path>()
+            .Single().Data!.Bounds;
+        Assert.True(inkAfter.X > inkBefore.X + 20, "the ink itself should follow the selection");
+
+        _window.KeyPressQwerty(PhysicalKey.Z, RawInputModifiers.Control);
+        await WaitAsync(() => overlay.SelectedStrokeIndex == -1, 2_000);
+        Assert.Equal(1, overlay.TemporaryStrokeCount);
+        await ClickWindowPointAsync(middle);
+        await WaitAsync(() => overlay.SelectedStrokeIndex == 0, 2_000);
+        _window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        await WaitAsync(() => overlay.SelectedStrokeIndex == -1, 2_000);
+        Assert.True(overlay.IsOpen);
+
+        await ClickWindowPointAsync(middle);
+        await WaitAsync(() => overlay.SelectedStrokeIndex == 0, 2_000);
+        var deleteButton = overlay.FindControl<Button>("SelectionDeleteButton")!;
+        await ClickControlAsync(deleteButton);
+        await WaitAsync(() => overlay.TemporaryStrokeCount == 0, 2_000);
+        Assert.Equal(-1, overlay.SelectedStrokeIndex);
+        _window.KeyPressQwerty(PhysicalKey.Z, RawInputModifiers.Control);
+        await WaitAsync(() => overlay.TemporaryStrokeCount == 1, 2_000);
+
+        _window.KeyPressQwerty(PhysicalKey.E, RawInputModifiers.None);
+        Assert.Equal(PresentationTool.Eraser, overlay.Tool);
+        _window.MouseDown(middle, MouseButton.Left);
+        _window.MouseMove(new Point(middle.X + 10, middle.Y));
+        _window.MouseUp(new Point(middle.X + 10, middle.Y), MouseButton.Left);
+        await WaitAsync(() => overlay.TemporaryStrokeCount == 0, 2_000);
+        _window.KeyPressQwerty(PhysicalKey.Z, RawInputModifiers.Control);
+        await WaitAsync(() => overlay.TemporaryStrokeCount == 1, 2_000);
+
+        _window.KeyPressQwerty(PhysicalKey.V, RawInputModifiers.None);
+        var pageCenter = PresentationPagePoint(overlay, 0.5, 0.5);
+        _window.MouseMove(pageCenter);
+        _window.MouseWheel(pageCenter, new Vector(0, 1), RawInputModifiers.None);
+        await WaitAsync(() => overlay.ZoomFactor > 1.05, 2_000);
+        Assert.Contains("%", overlay.FindControl<TextBlock>("ZoomReadoutText")!.Text);
+
+        var panBefore = overlay.PanY;
+        _window.MouseDown(pageCenter, MouseButton.Left);
+        for (var i = 1; i <= 6; i++)
+        {
+            _window.MouseMove(new Point(pageCenter.X, pageCenter.Y + 30d * i / 6));
+        }
+
+        _window.MouseUp(new Point(pageCenter.X, pageCenter.Y + 30), MouseButton.Left);
+        await WaitAsync(() => Math.Abs(overlay.PanY - panBefore) > 10, 2_000);
+
+        _window.KeyPressQwerty(PhysicalKey.ArrowRight, RawInputModifiers.None);
+        await WaitForPresentationPageAsync(overlay, 3, 5_000);
+        Assert.Equal(1, overlay.ZoomFactor);
+        Assert.Equal(0, overlay.PanY);
+
+        _window.KeyPressQwerty(PhysicalKey.P, RawInputModifiers.None);
+        Assert.Equal(PresentationTool.Ink, overlay.Tool);
+        _window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        Assert.Equal(PresentationTool.Browse, overlay.Tool);
+        Assert.True(overlay.IsOpen);
+        _window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        await WaitAsync(() => !overlay.IsOpen, 4_000);
+        Assert.Equal(0, overlay.TemporaryStrokeCount);
+        Assert.Equal(annotationsBefore, document.HasUnsavedAnnotations);
+        Assert.True(_window.FindControl<Border>("PresentationExitToast")!.IsVisible);
+        Assert.Contains(
+            "1",
+            _window.FindControl<TextBlock>("PresentationExitToastText")!.Text);
+    }
+
+    private Point PresentationPagePoint(PresentationOverlay overlay, double xFraction, double yFraction)
+    {
+        var rect = overlay.CurrentPageBounds;
+        var origin = overlay.TranslatePoint(new Point(rect.X, rect.Y), _window);
+        Assert.NotNull(origin);
+        return new Point(
+            origin!.Value.X + rect.Width * xFraction,
+            origin.Value.Y + rect.Height * yFraction);
+    }
+
+    private async Task ClickWindowPointAsync(Point point)
+    {
+        _window.MouseMove(point);
+        await Task.Delay(20);
+        _window.MouseDown(point, MouseButton.Left);
+        _window.MouseUp(point, MouseButton.Left);
+        await Task.Delay(80);
+    }
+
+    [AvaloniaFact]
+    public async Task PresentationV2_DockFitsAtTheMinimumWindowWidth()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 0);
+        _window.Width = 920;
+        _window.Height = 620;
+        await Task.Delay(150);
+        Dispatcher.UIThread.RunJobs();
+        _window.UpdateLayout();
+
+        _window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.None);
+        var overlay = _window.FindControl<PresentationOverlay>("PresentationOverlay")!;
+        await WaitAsync(() => overlay.IsOpen, 10_000);
+        Dispatcher.UIThread.RunJobs();
+        _window.UpdateLayout();
+        var dock = overlay.FindControl<Border>("Dock")!;
+        Assert.True(
+            dock.Bounds.Width <= overlay.Bounds.Width,
+            $"The presentation dock is {dock.Bounds.Width:F0}px wide in a {overlay.Bounds.Width:F0}px overlay.");
+        Assert.False(overlay.FindControl<TextBlock>("BrowseToolLabel")!.IsVisible);
     }
 
     [AvaloniaFact]

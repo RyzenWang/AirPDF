@@ -19,6 +19,7 @@ namespace AirPdf.App.Views;
 
 public enum PresentationStatus
 {
+    Manual,
     Playing,
     Paused,
     Ended
@@ -104,6 +105,9 @@ public partial class PresentationOverlay : UserControl
         PageArea.SizeChanged += (_, _) => OnPageAreaSizeChanged();
         AddHandler(PointerMovedEvent, OnOverlayPointerMoved, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnOverlayPointerPressed, RoutingStrategies.Tunnel);
+        AddHandler(PointerReleasedEvent, OnPresentationPointerReleased, RoutingStrategies.Tunnel);
+        AddHandler(PointerCaptureLostEvent, OnPresentationPointerCaptureLost, RoutingStrategies.Tunnel);
+        AddHandler(PointerWheelChangedEvent, OnPresentationPointerWheel, RoutingStrategies.Tunnel);
     }
 
     /// <summary>Raised when the user presses Exit, Esc or F11.</summary>
@@ -166,7 +170,7 @@ public partial class PresentationOverlay : UserControl
         _intervalMilliseconds = DefaultIntervalMilliseconds;
         _remainingMilliseconds = DefaultIntervalMilliseconds;
         _deadlineMilliseconds = 0;
-        _status = _pageNumber >= _pageCount ? PresentationStatus.Ended : PresentationStatus.Playing;
+        _status = PresentationStatus.Manual;
         _isOpen = true;
         _transitioning = false;
         _intervalMenuOpen = false;
@@ -188,6 +192,7 @@ public partial class PresentationOverlay : UserControl
         SlideB.RenderTransform = null;
         SlideA.Transitions = new Transitions();
         SlideB.Transitions = new Transitions();
+        ResetInteractionForStart();
 
         _currentView = SlideA;
         _incomingView = SlideB;
@@ -196,25 +201,16 @@ public partial class PresentationOverlay : UserControl
         // Realise the stage before sizing the first page so it renders at its final size
         // straight away (no first-frame zoom correction).
         UpdateLayout();
+        UpdatePresentationDensity();
         LoadInitialPage();
+        FitPages();
         RefreshLocalization();
 
         _clock.Restart();
         _tickTimer.Start();
 
         ShowDockNow();
-        if (_status == PresentationStatus.Ended)
-        {
-            _remainingMilliseconds = 0;
-            HideHintNow();
-            _idleGeneration++;
-        }
-        else
-        {
-            _deadlineMilliseconds = _clock.Elapsed.TotalMilliseconds + _intervalMilliseconds;
-            ShowInitialHint();
-            ArmDockHide(InitialChromeMilliseconds);
-        }
+        ShowInitialHint();
 
         UpdateUi();
         Focus();
@@ -261,6 +257,7 @@ public partial class PresentationOverlay : UserControl
 
         UnsubscribeLocalization();
         _pageFactory = null;
+        ResetInteractionForClose();
         Cursor = Cursor.Default;
         IsVisible = false;
     }
@@ -292,6 +289,14 @@ public partial class PresentationOverlay : UserControl
             {
                 CloseIntervalMenu();
             }
+            else if (_selectedInk >= 0)
+            {
+                ClearSelection();
+            }
+            else if (_tool != PresentationTool.Browse)
+            {
+                SetTool(PresentationTool.Browse);
+            }
             else
             {
                 RequestExit();
@@ -316,6 +321,23 @@ public partial class PresentationOverlay : UserControl
             return true;
         }
 
+        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+        if (ctrl && e.Key == Key.Z)
+        {
+            UndoInk();
+            return true;
+        }
+
+        if (e.Key is Key.Delete or Key.Back)
+        {
+            if (_selectedInk >= 0)
+            {
+                DeleteSelectedStroke();
+            }
+
+            return true;
+        }
+
         switch (e.Key)
         {
             case Key.Space:
@@ -331,6 +353,26 @@ public partial class PresentationOverlay : UserControl
             case Key.Right:
             case Key.PageDown:
                 Navigate(1);
+                return true;
+            case Key.P:
+                SetTool(PresentationTool.Ink);
+                return true;
+            case Key.E:
+                SetTool(PresentationTool.Eraser);
+                return true;
+            case Key.V:
+                SetTool(PresentationTool.Browse);
+                return true;
+            case Key.OemPlus:
+            case Key.Add:
+                ZoomStep(1);
+                return true;
+            case Key.OemMinus:
+            case Key.Subtract:
+                ZoomStep(-1);
+                return true;
+            case Key.D0:
+                ResetZoom();
                 return true;
             default:
                 // Swallow every other reader shortcut (zoom, search, open, save…) while the
@@ -436,7 +478,8 @@ public partial class PresentationOverlay : UserControl
             return;
         }
 
-        if (_status == PresentationStatus.Ended)
+        if (_status == PresentationStatus.Ended
+            || (_status == PresentationStatus.Manual && _pageNumber >= _pageCount))
         {
             Replay();
             return;
@@ -454,6 +497,12 @@ public partial class PresentationOverlay : UserControl
         }
         else
         {
+            ClearSelection();
+            if (_tool != PresentationTool.Browse)
+            {
+                SetTool(PresentationTool.Browse);
+            }
+
             _status = PresentationStatus.Playing;
             _deadlineMilliseconds = _clock.Elapsed.TotalMilliseconds + _remainingMilliseconds;
             HideHintNow();
@@ -502,9 +551,19 @@ public partial class PresentationOverlay : UserControl
     /// <summary>Starts again from page 1 after the end state.</summary>
     public void Replay()
     {
-        if (!_isOpen || _transitioning || _pageCount <= 1 || _status != PresentationStatus.Ended)
+        if (!_isOpen
+            || _transitioning
+            || _pageCount <= 1
+            || _pageNumber < _pageCount
+            || _status is not (PresentationStatus.Ended or PresentationStatus.Manual))
         {
             return;
+        }
+
+        ClearSelection();
+        if (_tool != PresentationTool.Browse)
+        {
+            SetTool(PresentationTool.Browse);
         }
 
         _status = PresentationStatus.Playing;
@@ -530,7 +589,7 @@ public partial class PresentationOverlay : UserControl
         _currentPage = page;
         if (page is not null)
         {
-            FitPage(page, _currentView);
+            FitPage(page, _currentView, _zoom);
             _currentView.DataContext = page;
             _currentView.Opacity = 1;
             _currentView.ZIndex = 10;
@@ -566,7 +625,7 @@ public partial class PresentationOverlay : UserControl
         }
 
         _incomingPage = page;
-        FitPage(page, _incomingView);
+        FitPage(page, _incomingView, 1);
         _incomingView.DataContext = page;
         _incomingView.Opacity = 0;
         _incomingView.ZIndex = 0;
@@ -590,6 +649,7 @@ public partial class PresentationOverlay : UserControl
             return;
         }
 
+        UpdatePresentationDensity();
         FitPages();
         if (_intervalMenuOpen)
         {
@@ -606,16 +666,18 @@ public partial class PresentationOverlay : UserControl
 
         if (_currentPage is not null)
         {
-            FitPage(_currentPage, _currentView);
+            FitPage(_currentPage, _currentView, _zoom);
         }
 
         if (_incomingPage is not null)
         {
-            FitPage(_incomingPage, _incomingView);
+            FitPage(_incomingPage, _incomingView, 1);
         }
+
+        AfterPageLayoutChanged();
     }
 
-    private void FitPage(PageViewModel page, PresentationPageView view)
+    private void FitPage(PageViewModel page, PresentationPageView view, double zoomFactor)
     {
         var width = PageArea.Bounds.Width;
         var height = PageArea.Bounds.Height;
@@ -631,7 +693,7 @@ public partial class PresentationOverlay : UserControl
             return;
         }
 
-        var scale = Math.Min(width / pageWidth, height / pageHeight);
+        var scale = Math.Min(width / pageWidth, height / pageHeight) * Math.Max(MinZoom, zoomFactor);
         if (double.IsNaN(scale) || double.IsInfinity(scale) || scale <= 0)
         {
             return;
@@ -640,6 +702,7 @@ public partial class PresentationOverlay : UserControl
         page.ApplyZoom(scale);
         view.Width = page.DisplayWidth;
         view.Height = page.DisplayHeight;
+        PositionPageView(view, 0, 0);
     }
 
     // ---------------------------------------------------------------------
@@ -684,6 +747,7 @@ public partial class PresentationOverlay : UserControl
             return;
         }
 
+        ClearSelection();
         _status = PresentationStatus.Ended;
         _remainingMilliseconds = 0;
         _idleGeneration++;
@@ -707,6 +771,7 @@ public partial class PresentationOverlay : UserControl
         }
 
         _transitioning = true;
+        EnterInteractionPageTurn();
         var generation = ++_transitionGeneration;
         var cancellation = new CancellationTokenSource();
         _transitionCancellation = cancellation;
@@ -959,6 +1024,10 @@ public partial class PresentationOverlay : UserControl
             PrepareIncoming(_pageNumber + 1, 1);
         }
 
+        _transitioning = false;
+        FitPages();
+        FinishInteractionPageTurn();
+
         if (!fromAuto && _status == PresentationStatus.Playing)
         {
             ArmDockHide(IdleHideMilliseconds);
@@ -1118,19 +1187,29 @@ public partial class PresentationOverlay : UserControl
 
     private void OnOverlayPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (!_isOpen || _intervalMenuOpen)
+        if (!_isOpen)
         {
             return;
         }
 
-        if (!Dock.IsVisible || Dock.Opacity < 0.99)
+        var handled = HandlePresentationPointerMoved(e);
+        if (!_intervalMenuOpen && !handled)
         {
-            ShowDockNow();
+            if (!Dock.IsVisible || Dock.Opacity < 0.99)
+            {
+                ShowDockNow();
+            }
+
+            if (_status == PresentationStatus.Playing && !_transitioning && _gesture is null)
+            {
+                ArmDockHide(IdleHideMilliseconds);
+            }
         }
 
-        if (_status == PresentationStatus.Playing && !_transitioning)
+        UpdatePresentationCursor(e);
+        if (handled)
         {
-            ArmDockHide(IdleHideMilliseconds);
+            e.Handled = true;
         }
     }
 
@@ -1157,6 +1236,14 @@ public partial class PresentationOverlay : UserControl
                 ArmDockHide(IdleHideMilliseconds);
             }
         }
+
+        if (TryBeginPresentationPointer(e))
+        {
+            e.Handled = true;
+            return;
+        }
+
+        UpdatePresentationCursor(e);
     }
 
     private void OnDockPointerEntered(object? sender, PointerEventArgs e)
@@ -1277,27 +1364,21 @@ public partial class PresentationOverlay : UserControl
 
     private void UpdateUi()
     {
-        var ended = _status == PresentationStatus.Ended;
-        DockPlay.IsVisible = !ended;
-        DockEnded.IsVisible = ended;
+        DockPlay.IsVisible = true;
+        DockEnded.IsVisible = false;
 
         var page = _pageNumber.ToString(CultureInfo.InvariantCulture);
         var total = _pageCount.ToString(CultureInfo.InvariantCulture);
         CurrentPageText.Text = page;
-        EndCurrentPageText.Text = page;
         TotalPagesText.Text = total;
-        EndTotalPagesText.Text = total;
 
         PrevButton.IsEnabled = _pageNumber > 1;
-        EndPrevButton.IsEnabled = _pageNumber > 1;
-        NextButton.IsEnabled = !ended && _pageNumber < _pageCount;
-        EndNextButton.IsEnabled = false;
-        ReplayButton.IsEnabled = _pageCount > 1;
+        NextButton.IsEnabled = _pageNumber < _pageCount;
 
         PauseGlyph.IsVisible = _status == PresentationStatus.Playing;
-        PlayGlyph.IsVisible = _status == PresentationStatus.Paused;
-        SetClass(PlayPauseButton, "playing", _status != PresentationStatus.Paused);
-        SetClass(PlayPauseButton, "paused", _status == PresentationStatus.Paused);
+        PlayGlyph.IsVisible = _status != PresentationStatus.Playing;
+        SetClass(PlayPauseButton, "playing", _status == PresentationStatus.Playing);
+        SetClass(PlayPauseButton, "paused", _status != PresentationStatus.Playing);
 
         if (SpeedChevron.RenderTransform is RotateTransform rotate)
         {
@@ -1306,15 +1387,27 @@ public partial class PresentationOverlay : UserControl
 
         if (_localization is { } localization)
         {
-            StatusText.Text = localization.T(
-                _status == PresentationStatus.Paused ? "L.PresentPaused" : "L.PresentPlaying");
+            var statusKey = _status switch
+            {
+                PresentationStatus.Playing => "L.PresentPlaying",
+                PresentationStatus.Paused => "L.PresentPaused",
+                PresentationStatus.Ended => "L.PresentLastPage",
+                _ when _pageNumber >= _pageCount => "L.PresentLastPage",
+                _ => "L.PresentManual"
+            };
+            StatusText.Text = localization.T(statusKey);
             RefreshIntervalLabels(localization);
 
-            var playHint = localization.T(
-                _status == PresentationStatus.Paused ? "L.PresentResumeHint" : "L.PresentPauseHint");
+            var playHint = localization.T(_status switch
+            {
+                PresentationStatus.Playing => "L.PresentPauseHint",
+                PresentationStatus.Paused => "L.PresentResumeHint",
+                PresentationStatus.Ended => "L.PresentReplayHint",
+                _ when _pageNumber >= _pageCount => "L.PresentReplayHint",
+                _ => "L.PresentStartHint"
+            });
             ToolTip.SetTip(PlayPauseButton, playHint);
             AutomationProperties.SetName(PlayPauseButton, playHint);
-            AutomationProperties.SetName(ReplayButton, localization.T("L.PresentReplay"));
             AutomationProperties.SetName(SpeedButton, localization.T("L.PresentIntervalTooltip"));
             AutomationProperties.SetName(Option2, localization.Format("L.PresentIntervalSecondsFormat", 2));
             AutomationProperties.SetName(Option5, localization.Format("L.PresentIntervalSecondsFormat", 5));
@@ -1327,6 +1420,7 @@ public partial class PresentationOverlay : UserControl
         SelectOption(Option10, 10000);
         SelectOption(Option15, 15000);
         UpdateRing();
+        UpdateInteractionUi();
     }
 
     private void SelectOption(Button option, int milliseconds)
@@ -1366,11 +1460,23 @@ public partial class PresentationOverlay : UserControl
 
     private void UpdateRing()
     {
-        var progress = _status == PresentationStatus.Ended || _intervalMilliseconds <= 0
+        var progress = _status is PresentationStatus.Ended or PresentationStatus.Manual
+            || _intervalMilliseconds <= 0
             ? 0
             : Math.Clamp(_remainingMilliseconds / _intervalMilliseconds, 0, 1);
+        if (_status == PresentationStatus.Manual)
+        {
+            progress = 1;
+        }
+
         CountdownRing.Progress = progress;
-        CountdownRing.Opacity = _intervalMenuOpen ? 0.26 : _status == PresentationStatus.Paused ? 0.42 : 1;
+        CountdownRing.Opacity = _intervalMenuOpen
+            ? 0.26
+            : _status == PresentationStatus.Paused
+                ? 0.42
+                : _status is PresentationStatus.Manual or PresentationStatus.Ended
+                    ? 0.35
+                    : 1;
     }
 
     private static void SetClass(StyledElement element, string name, bool enabled)

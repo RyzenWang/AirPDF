@@ -22,6 +22,9 @@
     <Style Selector="Button.presIcon:disabled">
       <Setter Property="Opacity" Value="0.28" />
     </Style>
+    <Style Selector="Button.presIcon:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
     <Style Selector="Button.presExit">
       <Setter Property="Height" Value="36" />
       <Setter Property="MinHeight" Value="36" />
@@ -136,24 +139,188 @@
       <Setter Property="LetterSpacing" Value="1.2" />
       <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
     </Style>
+    <Style Selector="Button.presTool">
+      <Setter Property="Height" Value="36" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="Padding" Value="8,0,9,0" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.presTool:disabled">
+      <Setter Property="Opacity" Value="0.28" />
+    </Style>
+    <Style Selector="Button.presTool:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.presTool.active">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+    </Style>
+    <Style Selector="Button.presTool:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+    </Style>
+    <Style Selector="Button.presTool.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    </Style>
+    <Style Selector="Button.presTool TextBlock.toolLabel">
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.presTool.active TextBlock.toolLabel">
+      <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+    </Style>
+    <Style Selector="Button.presTool Path.toolStroke">
+      <Setter Property="Stroke" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.presTool.active Path.toolStroke">
+      <Setter Property="Stroke" Value="{DynamicResource AccentTextBrush}" />
+    </Style>
+    <Style Selector="Button.presTool Path.toolFill">
+      <Setter Property="Fill" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.presTool.active Path.toolFill">
+      <Setter Property="Fill" Value="{DynamicResource AccentTextBrush}" />
+    </Style>
+    <Style Selector="Button.presZoomReadout">
+      <Setter Property="Height" Value="34" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="MinWidth" Value="48" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.presZoomReadout:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+    </Style>
+    <Style Selector="Button.presDelete">
+      <Setter Property="Height" Value="30" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Padding" Value="9,0,9,0" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.presDelete:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.presDelete:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource InverseTextBrush}" />
+    </Style>
+    <Style Selector="Button.presDelete Path">
+      <Setter Property="Stroke" Value="{DynamicResource AccentTextBrush}" />
+      <Setter Property="Fill" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.presDelete:pointerover Path">
+      <Setter Property="Stroke" Value="{DynamicResource InverseTextBrush}" />
+    </Style>
   </UserControl.Styles>
 
   <Grid x:Name="Root" ClipToBounds="True">
     <!-- Page stage. The margins are the fixed safe area from the approved draft. -->
-    <Grid x:Name="PageArea" Margin="48,56,48,96" IsHitTestVisible="False">
+    <Canvas x:Name="PageArea" Margin="48,56,48,96" ClipToBounds="True" IsHitTestVisible="True">
       <views:PresentationPageView x:Name="SlideA"
-                                  HorizontalAlignment="Center"
-                                  VerticalAlignment="Center"
                                   IsHitTestVisible="False"
                                   Opacity="0"
                                   IsVisible="False" />
       <views:PresentationPageView x:Name="SlideB"
-                                  HorizontalAlignment="Center"
-                                  VerticalAlignment="Center"
                                   IsHitTestVisible="False"
                                   Opacity="0"
                                   IsVisible="False" />
-    </Grid>
+      <Canvas x:Name="InkLayer" IsHitTestVisible="False" ZIndex="30" />
+      <Border x:Name="SelectionBox"
+              IsVisible="False"
+              IsHitTestVisible="False"
+              ZIndex="40"
+              BorderThickness="1.7"
+              BorderBrush="{DynamicResource AccentBrush}"
+              CornerRadius="8"
+              Background="#18FF6B4E" />
+      <Border x:Name="SelectionToolbar"
+              IsVisible="False"
+              ZIndex="50"
+              Padding="4"
+              CornerRadius="10"
+              BorderThickness="1"
+              BorderBrush="{DynamicResource BorderStrongBrush}"
+              Background="{DynamicResource SurfaceBrush}"
+              BoxShadow="0 18 46 0 #66000000">
+        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="5,0,2,0">
+            <Viewbox Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center">
+              <Path Width="24" Height="24"
+                    Stretch="None"
+                    Data="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"
+                    Stroke="{DynamicResource TextTertiaryBrush}"
+                    StrokeThickness="1.8"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round" />
+            </Viewbox>
+            <TextBlock Text="{DynamicResource L.PresentSelectionMove}"
+                       FontSize="10.5"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+          <Button x:Name="SelectionDeleteButton"
+                  Classes="presDelete"
+                  Click="OnSelectionDeleteClick"
+                  ToolTip.Tip="{DynamicResource L.PresentSelectionDeleteHint}"
+                  AutomationProperties.Name="{DynamicResource L.PresentSelectionDelete}">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <Viewbox Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center">
+                <Path Width="24" Height="24"
+                      Stretch="None"
+                      Data="{StaticResource IconTrash}"
+                      StrokeThickness="1.9"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round" />
+              </Viewbox>
+              <TextBlock Text="{DynamicResource L.PresentSelectionDelete}"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Border>
+      <Border x:Name="EraserCursor"
+              Width="52" Height="52"
+              IsVisible="False"
+              IsHitTestVisible="False"
+              ZIndex="60"
+              CornerRadius="26"
+              BorderThickness="2.5"
+              BorderBrush="{DynamicResource AccentBrush}"
+              Background="{DynamicResource AccentSoftBrush}" />
+      <Canvas x:Name="InkCursor"
+              Width="26" Height="26"
+              IsVisible="False"
+              IsHitTestVisible="False"
+              ZIndex="70">
+        <Path Width="24" Height="24"
+              Stretch="None"
+              Data="{StaticResource IconPen}"
+              Fill="{DynamicResource AccentBrush}"
+              Stroke="{DynamicResource AccentBrush}"
+              StrokeThickness="0.4" />
+        <Path Width="24" Height="24"
+              Stretch="None"
+              Data="M4.4 21.4c2 .8 3.4-.5 5.1 0 1 .3 1.7.7 2.8.4"
+              Stroke="{DynamicResource AccentBrush}"
+              StrokeThickness="1.45"
+              StrokeLineCap="Round" />
+      </Canvas>
+    </Canvas>
 
     <!-- First-entry keyboard guide. It fades out after 4.2 seconds. -->
     <Border x:Name="KeyHint"
@@ -169,7 +336,7 @@
             IsHitTestVisible="False"
             IsVisible="False"
             ZIndex="20">
-      <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+      <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
           <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
           <TextBlock Text="{DynamicResource L.PresentationMode}"
@@ -209,14 +376,38 @@
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
           <Border Classes="keycap"><TextBlock Text="{DynamicResource L.PresentHintSpace}" /></Border>
-          <TextBlock Text="{DynamicResource L.PresentHintPause}"
+          <TextBlock x:Name="HintSpaceText"
+                     Text="{DynamicResource L.PresentHintAutoPlay}"
                      FontSize="11.5"
                      Foreground="{DynamicResource TextSecondaryBrush}"
                      VerticalAlignment="Center" />
         </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <Border Classes="keycap"><TextBlock Text="P" /></Border>
+          <TextBlock Text="{DynamicResource L.PresentToolInk}"
+                     FontSize="11.5"
+                     Foreground="{DynamicResource TextSecondaryBrush}"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <Border Classes="keycap"><TextBlock Text="E" /></Border>
+          <TextBlock Text="{DynamicResource L.PresentToolEraser}"
+                     FontSize="11.5"
+                     Foreground="{DynamicResource TextSecondaryBrush}"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock Text="{DynamicResource L.PresentHintWheelZoom}"
+                   FontSize="11.5"
+                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   VerticalAlignment="Center" />
+        <TextBlock Text="{DynamicResource L.PresentHintDragPan}"
+                   FontSize="11.5"
+                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   VerticalAlignment="Center" />
         <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
           <Border Classes="keycap"><TextBlock Text="Esc" /></Border>
-          <TextBlock Text="{DynamicResource L.PresentHintExit}"
+          <TextBlock x:Name="HintEscText"
+                     Text="{DynamicResource L.PresentHintExit}"
                      FontSize="11.5"
                      Foreground="{DynamicResource TextSecondaryBrush}"
                      VerticalAlignment="Center" />
@@ -374,7 +565,158 @@
 
           <Border Width="1" Height="22"
                   Background="{DynamicResource BorderBrush}"
-                  Margin="6,0,5,0"
+                  Margin="4,0,2,0"
+                  VerticalAlignment="Center" />
+
+          <StackPanel x:Name="ToolGroup"
+                      Orientation="Horizontal"
+                      Spacing="2"
+                      VerticalAlignment="Center">
+            <Button x:Name="BrowseToolButton"
+                    Classes="presTool active"
+                    Click="OnToolClick"
+                    Tag="Browse"
+                    ToolTip.Tip="{DynamicResource L.PresentToolBrowseHint}"
+                    AutomationProperties.Name="{DynamicResource L.PresentToolBrowseHint}">
+              <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Viewbox Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center">
+                  <Path Width="24" Height="24"
+                        Stretch="None"
+                        Classes="toolStroke"
+                        Data="M5.5 3.5 19 12l-6.1 1.4L10 19.5z"
+                        StrokeThickness="1.9"
+                        StrokeJoin="Round" />
+                </Viewbox>
+                <TextBlock x:Name="BrowseToolLabel"
+                           Classes="toolLabel"
+                           Text="{DynamicResource L.PresentToolBrowse}"
+                           VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="InkToolButton"
+                    Classes="presTool"
+                    Click="OnToolClick"
+                    Tag="Ink"
+                    ToolTip.Tip="{DynamicResource L.PresentToolInkHint}"
+                    AutomationProperties.Name="{DynamicResource L.PresentToolInkHint}">
+              <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Viewbox Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center">
+                  <Grid Width="24" Height="24">
+                    <Path Width="24" Height="24"
+                          Stretch="None"
+                          Classes="toolFill"
+                          Data="{StaticResource IconPen}" />
+                    <Path Width="24" Height="24"
+                          Stretch="None"
+                          Classes="toolStroke"
+                          Data="M4.4 21.4c2 .8 3.4-.5 5.1 0 1 .3 1.7.7 2.8.4"
+                          StrokeThickness="1.45"
+                          StrokeLineCap="Round" />
+                  </Grid>
+                </Viewbox>
+                <TextBlock x:Name="InkToolLabel"
+                           Classes="toolLabel"
+                           Text="{DynamicResource L.PresentToolInk}"
+                           VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="EraserToolButton"
+                    Classes="presTool"
+                    Click="OnToolClick"
+                    Tag="Eraser"
+                    ToolTip.Tip="{DynamicResource L.PresentToolEraserHint}"
+                    AutomationProperties.Name="{DynamicResource L.PresentToolEraserHint}">
+              <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Viewbox Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center">
+                  <Path Width="24" Height="24"
+                        Stretch="None"
+                        Classes="toolStroke"
+                        Data="{StaticResource IconEraser}"
+                        StrokeThickness="1.8"
+                        StrokeLineCap="Round"
+                        StrokeJoin="Round" />
+                </Viewbox>
+                <TextBlock x:Name="EraserToolLabel"
+                           Classes="toolLabel"
+                           Text="{DynamicResource L.PresentToolEraser}"
+                           VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="UndoToolButton"
+                    Classes="presTool"
+                    Click="OnUndoToolClick"
+                    IsEnabled="False"
+                    ToolTip.Tip="{DynamicResource L.PresentToolUndoHint}"
+                    AutomationProperties.Name="{DynamicResource L.PresentToolUndoHint}">
+              <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Viewbox Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center">
+                  <Path Width="24" Height="24"
+                        Stretch="None"
+                        Classes="toolStroke"
+                        Data="{StaticResource IconUndo}"
+                        StrokeThickness="1.9"
+                        StrokeLineCap="Round"
+                        StrokeJoin="Round" />
+                </Viewbox>
+                <TextBlock x:Name="UndoToolLabel"
+                           Classes="toolLabel"
+                           Text="{DynamicResource L.PresentToolUndo}"
+                           VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+
+          <Border Width="1" Height="22"
+                  Background="{DynamicResource BorderBrush}"
+                  Margin="4,0,2,0"
+                  VerticalAlignment="Center" />
+
+          <StackPanel x:Name="ZoomGroup"
+                      Orientation="Horizontal"
+                      Spacing="1"
+                      VerticalAlignment="Center">
+            <Button x:Name="ZoomOutButton"
+                    Classes="presIcon"
+                    Click="OnZoomOutClick"
+                    ToolTip.Tip="{DynamicResource L.ZoomOut}"
+                    AutomationProperties.Name="{DynamicResource L.ZoomOut}">
+              <Viewbox Width="16" Height="16" Stretch="Uniform">
+                <Path Width="24" Height="24"
+                      Stretch="None"
+                      Data="{StaticResource IconMinus}"
+                      Stroke="{DynamicResource TextSecondaryBrush}"
+                      StrokeThickness="1.9"
+                      StrokeLineCap="Round" />
+              </Viewbox>
+            </Button>
+            <Button x:Name="ZoomReadoutButton"
+                    Classes="presZoomReadout"
+                    Click="OnZoomReadoutClick"
+                    ToolTip.Tip="{DynamicResource L.PresentZoomResetHint}"
+                    AutomationProperties.Name="{DynamicResource L.PresentZoomResetHint}">
+              <TextBlock x:Name="ZoomReadoutText"
+                         Text="100%"
+                         VerticalAlignment="Center" />
+            </Button>
+            <Button x:Name="ZoomInButton"
+                    Classes="presIcon"
+                    Click="OnZoomInClick"
+                    ToolTip.Tip="{DynamicResource L.ZoomIn}"
+                    AutomationProperties.Name="{DynamicResource L.ZoomIn}">
+              <Viewbox Width="16" Height="16" Stretch="Uniform">
+                <Path Width="24" Height="24"
+                      Stretch="None"
+                      Data="{StaticResource IconPlus}"
+                      Stroke="{DynamicResource TextSecondaryBrush}"
+                      StrokeThickness="1.9"
+                      StrokeLineCap="Round" />
+              </Viewbox>
+            </Button>
+          </StackPanel>
+
+          <Border Width="1" Height="22"
+                  Background="{DynamicResource BorderBrush}"
+                  Margin="4,0,4,0"
                   VerticalAlignment="Center" />
 
           <Button x:Name="ExitButton"
@@ -512,6 +854,24 @@
           </Button>
         </StackPanel>
       </Grid>
+    </Border>
+
+    <Border x:Name="TempNote"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Margin="0,0,0,88"
+            Padding="12,5"
+            CornerRadius="11"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource BorderStrongBrush}"
+            Background="{DynamicResource SurfaceAltBrush}"
+            IsHitTestVisible="False"
+            IsVisible="False"
+            ZIndex="25">
+      <TextBlock Text="{DynamicResource L.PresentToolInkTemporaryHint}"
+                 FontSize="11"
+                 Foreground="{DynamicResource AccentTextBrush}"
+                 VerticalAlignment="Center" />
     </Border>
 
     <!-- Interval popover. Positioned in code above the dock, right-aligned with the

@@ -2328,5 +2328,42 @@
     <views:PresentationOverlay x:Name="PresentationOverlay"
                                Grid.RowSpan="4"
                                ZIndex="420" />
+
+    <Border x:Name="PresentationExitToast"
+            Grid.RowSpan="4"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Margin="0,0,0,28"
+            Padding="14,9,16,10"
+            CornerRadius="13"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource BorderStrongBrush}"
+            Background="{DynamicResource SurfaceBrush}"
+            BoxShadow="0 16 36 0 #55000000"
+            IsHitTestVisible="False"
+            IsVisible="False"
+            ZIndex="430">
+      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <Viewbox Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center">
+          <Path Width="24" Height="24"
+                Stretch="None"
+                Data="{StaticResource IconCheck}"
+                Stroke="{DynamicResource AccentBrush}"
+                StrokeThickness="2.2"
+                StrokeLineCap="Round"
+                StrokeJoin="Round" />
+        </Viewbox>
+        <StackPanel Spacing="1">
+          <TextBlock Text="{DynamicResource L.PresentExitToastTitle}"
+                     FontSize="12.5"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource TextPrimaryBrush}" />
+          <TextBlock x:Name="PresentationExitToastText"
+                     Text="{DynamicResource L.PresentExitStatusClean}"
+                     FontSize="11"
+                     Foreground="{DynamicResource TextSecondaryBrush}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
   </Grid>
 </Window>

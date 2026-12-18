@@ -6,6 +6,20 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+### Added
+
+- Presentation mode v2. Entering a show now starts in manual browsing instead of
+  auto-playing; `Space` or Play starts the countdown, and the existing 2/5/10/15 second
+  interval picker remains. The dock adds temporary Ink, Eraser, Undo, and Browse tools,
+  with a pen-shaped cursor and a 100–400% zoom group. The mouse wheel zooms around the
+  pointer, dragging in Browse pans a zoomed page, and turning a page resets zoom and pan.
+  Ink is per-page temporary data; switching from autoplay to Ink or Eraser pauses, and
+  ending the presentation clears every stroke without touching reader annotations or the
+  PDF. In Browse, clicking a stroke selects it; holding the left button drags it, and the
+  small floating bar (or `Delete` / `Backspace`) deletes it. Move and delete actions are
+  undoable, `Esc` clears a selection and leaves a tool before exiting, and an exit message
+  reports how many temporary strokes were cleared.
+
 ### Fixed
 
 - Page-space conversions now include the origin of the visible media/crop box. Text selection,
