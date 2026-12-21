@@ -163,7 +163,11 @@ public sealed class LocalizationService : IDisposable
             ["L.Markup"] = ("Markup", "标注"),
 
             ["L.AddBookmark"] = ("Add bookmark (Ctrl+D)", "添加书签（Ctrl+D）"),
+            ["L.AddBookmarkLabel"] = ("Add bookmark", "添加书签"),
             ["L.NoBookmarks"] = ("No bookmarks in this document yet", "此文档还没有书签"),
+            ["L.NoBookmarksHint"] = (
+                "Use Add bookmark above, or press Ctrl+D to mark this position",
+                "点击上方「添加书签」，或按 Ctrl+D 标记当前位置"),
             ["L.RemoveBookmark"] = ("Remove bookmark", "删除书签"),
             ["L.BookmarksList"] = ("Document bookmarks", "文档书签"),
             ["L.BookmarkPageFormat"] = ("Page {0}", "第 {0} 页"),

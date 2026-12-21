@@ -1,3 +1,4 @@
+using System.Globalization;
 using AirPdf.App.Services;
 using AirPdf.Core.Models;
 using AirPdf.Core.Services;
@@ -60,10 +61,16 @@ public sealed class OutlineItemViewModel
 /// </summary>
 public sealed class BookmarkOverviewViewModel
 {
-    public BookmarkOverviewViewModel(BookmarkEntry entry, Func<string, int, string> describe)
+    public BookmarkOverviewViewModel(
+        BookmarkEntry entry,
+        Func<string, int, string> describe,
+        Func<int, string> pageLabel)
     {
         Entry = entry;
-        Title = entry.Label;
+        var page = pageLabel(entry.Page);
+        Title = UserBookmarkViewModel.IsAutomaticPageLabel(entry.Label, entry.Page, page)
+            ? page
+            : entry.Label;
         Subtitle = describe(Path.GetFileName(entry.FilePath), entry.Page);
     }
 
@@ -98,6 +105,42 @@ public sealed class UserBookmarkViewModel
     public double PageOffset => Entry.PageOffset;
 
     public string PageLabel { get; }
+
+    /// <summary>
+    /// True when the stored name is just the generated page label. Older builds saved that
+    /// label in the UI language it was created in, so recognise both supported languages
+    /// even after the reader switches language.
+    /// </summary>
+    public bool HasPageSubtitle => !IsAutomaticPageLabel(Label, PageNumber, PageLabel);
+
+    /// <summary>The left-hand line in the sidebar; an unnamed bookmark shows its page once.</summary>
+    public string Title => HasPageSubtitle ? Label : PageLabel;
+
+    /// <summary>The smaller second line, only present for a user-named bookmark.</summary>
+    public string PageSubtitle => HasPageSubtitle ? PageLabel : string.Empty;
+
+    public string AccessibleName => HasPageSubtitle ? $"{Title}, {PageLabel}" : PageLabel;
+
+    internal static bool IsAutomaticPageLabel(string? label, int pageNumber, string pageLabel)
+    {
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            return true;
+        }
+
+        var compactLabel = Compact(label);
+        if (string.Equals(compactLabel, Compact(pageLabel), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var page = pageNumber.ToString(CultureInfo.InvariantCulture);
+        return string.Equals(compactLabel, $"Page{page}", StringComparison.OrdinalIgnoreCase)
+               || string.Equals(compactLabel, $"第{page}页", StringComparison.Ordinal);
+    }
+
+    private static string Compact(string value) =>
+        string.Concat(value.Where(character => !char.IsWhiteSpace(character)));
 
     public NavigationPoint Position => new(Entry.Page, Entry.PageOffset);
 }

@@ -82,6 +82,8 @@ public partial class MainWindow : Window
     private UserBookmarkViewModel? _draggedBookmark;
     private Point _bookmarkDragStart;
     private bool _bookmarkDragArmed;
+    private ListBoxItem? _bookmarkDropTarget;
+    private bool _bookmarkDropAfter;
 
     public MainWindow()
         : this(new AppServices(), NullWindowService.Instance, null, restoreWindowPosition: true)
@@ -2530,6 +2532,8 @@ public partial class MainWindow : Window
 
         _bookmarkDragArmed = false;
 
+        var sourceItem = FindBookmarkItem(sender);
+        sourceItem?.Classes.Add("dragging");
         var data = new DataObject();
         data.Set(BookmarkDragFormat, _draggedBookmark);
         try
@@ -2539,36 +2543,57 @@ public partial class MainWindow : Window
         finally
         {
             _draggedBookmark = null;
+            sourceItem?.Classes.Remove("dragging");
+            ClearBookmarkDropMarker();
         }
     }
 
     private void OnBookmarkDragOver(object? sender, DragEventArgs e)
     {
-        e.DragEffects = e.Data.Contains(BookmarkDragFormat) ? DragDropEffects.Move : DragDropEffects.None;
+        if (!e.Data.Contains(BookmarkDragFormat)
+            || e.Data.Get(BookmarkDragFormat) is not UserBookmarkViewModel dragged)
+        {
+            e.DragEffects = DragDropEffects.None;
+            ClearBookmarkDropMarker();
+            e.Handled = true;
+            return;
+        }
+
+        e.DragEffects = DragDropEffects.Move;
+        var targetItem = FindBookmarkItem(e.Source);
+        if (targetItem?.DataContext is not UserBookmarkViewModel target
+            || ReferenceEquals(target.Entry, dragged.Entry))
+        {
+            ClearBookmarkDropMarker();
+            e.Handled = true;
+            return;
+        }
+
+        // MoveBookmarkTo removes the dragged item and inserts at the target's index.
+        // That lands after the target when moving down, and before it when moving up.
+        var from = FindBookmarkIndex(dragged);
+        var to = FindBookmarkIndex(target);
+        SetBookmarkDropMarker(targetItem, after: from >= 0 && to >= 0 && from < to);
         e.Handled = true;
     }
+
+    private void OnBookmarkDragLeave(object? sender, RoutedEventArgs e) => ClearBookmarkDropMarker();
 
     private void OnBookmarkDrop(object? sender, DragEventArgs e)
     {
         if (!e.Data.Contains(BookmarkDragFormat)
             || e.Data.Get(BookmarkDragFormat) is not UserBookmarkViewModel dragged)
         {
+            _draggedBookmark = null;
+            ClearBookmarkDropMarker();
+            e.Handled = true;
             return;
         }
 
         var target = FindBookmark(e.Source);
         if (target is not null)
         {
-            var index = -1;
-            for (var i = 0; i < _viewModel.Bookmarks.Count; i++)
-            {
-                if (ReferenceEquals(_viewModel.Bookmarks[i].Entry, target.Entry))
-                {
-                    index = i;
-                    break;
-                }
-            }
-
+            var index = FindBookmarkIndex(target);
             if (index >= 0)
             {
                 _viewModel.MoveBookmarkTo(dragged, index);
@@ -2576,6 +2601,7 @@ public partial class MainWindow : Window
         }
 
         _draggedBookmark = null;
+        ClearBookmarkDropMarker();
         e.Handled = true;
     }
 
@@ -2583,13 +2609,16 @@ public partial class MainWindow : Window
 
     /// <summary>Walks up from whatever the pointer landed on to the bookmark it belongs to.</summary>
     private static UserBookmarkViewModel? FindBookmark(object? source)
+        => FindBookmarkItem(source)?.DataContext as UserBookmarkViewModel;
+
+    private static ListBoxItem? FindBookmarkItem(object? source)
     {
         var visual = source as Visual;
         while (visual is not null)
         {
-            if (visual is ListBoxItem { DataContext: UserBookmarkViewModel bookmark })
+            if (visual is ListBoxItem { DataContext: UserBookmarkViewModel } item)
             {
-                return bookmark;
+                return item;
             }
 
             visual = visual.GetVisualParent() as Visual;
@@ -2597,6 +2626,45 @@ public partial class MainWindow : Window
 
         return null;
     }
+
+    private int FindBookmarkIndex(UserBookmarkViewModel bookmark)
+    {
+        for (var i = 0; i < _viewModel.Bookmarks.Count; i++)
+        {
+            if (ReferenceEquals(_viewModel.Bookmarks[i].Entry, bookmark.Entry))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private void SetBookmarkDropMarker(ListBoxItem target, bool after)
+    {
+        if (ReferenceEquals(_bookmarkDropTarget, target) && _bookmarkDropAfter == after)
+        {
+            return;
+        }
+
+        ClearBookmarkDropMarker();
+        target.Classes.Add(after ? "dropAfter" : "dropBefore");
+        _bookmarkDropTarget = target;
+        _bookmarkDropAfter = after;
+    }
+
+    private void ClearBookmarkDropMarker()
+    {
+        if (_bookmarkDropTarget is { } target)
+        {
+            target.Classes.Remove("dropBefore");
+            target.Classes.Remove("dropAfter");
+        }
+
+        _bookmarkDropTarget = null;
+        _bookmarkDropAfter = false;
+    }
+
     private void OnRemoveBookmarkClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Control { Tag: UserBookmarkViewModel bookmark })

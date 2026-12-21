@@ -8,9 +8,13 @@ using AirPdf.App.Views;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Xunit;
@@ -317,6 +321,148 @@ public sealed class MainWindowXamlTests : IDisposable
         Assert.Same(viewModel.Bookmarks, list!.ItemsSource);
         Assert.True(viewModel.HasNoBookmarks);
         Assert.False(viewModel.IsBookmarksTabSelected);
+    }
+
+    [AvaloniaFact]
+    public async Task BookmarksPanel_StretchesRowsOnTheSameLeftAxisAndShowsDefaultPageOnce()
+    {
+        var services = new AppServices(_settingsDirectory);
+        services.Theme.Set(ThemeService.LightMode, persist: false);
+        services.Settings.OpenTabs = [SamplePath];
+        services.Settings.SelectedTabPath = SamplePath;
+        var pageOne = services.Localization.Format("L.BookmarkPageFormat", 1);
+        var pageFive = services.Localization.Format("L.BookmarkPageFormat", 5);
+        services.SettingsService.AddBookmark(services.Settings, SamplePath, 1, 0, pageOne);
+        services.SettingsService.AddBookmark(services.Settings, SamplePath, 5, 0, "Chapter 5");
+        services.SettingsService.Save(services.Settings);
+
+        var window = new MainWindow(services, new StubWindowService(), null, restoreWindowPosition: true);
+        window.Show();
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (window.DataContext is not MainWindowViewModel { IsHomeTab: false }
+               || window.FindControl<ListBox>("TabList")?.ItemsSource is not
+                   IEnumerable<MainWindowViewModel> tabs
+               || tabs.Count(tab => !tab.IsHomeTab) < 1
+               || tabs.First(tab => !tab.IsHomeTab).Pages.Count == 0)
+        {
+            if (DateTime.UtcNow >= deadline)
+            {
+                break;
+            }
+
+            await Task.Delay(20);
+        }
+
+        var viewModel = Assert.IsType<MainWindowViewModel>(window.DataContext);
+        Assert.False(viewModel.IsHomeTab);
+        viewModel.IsBookmarksTabSelected = true;
+        await Task.Delay(30);
+        var list = window.FindControl<ListBox>("BookmarkList");
+        var addButton = window.FindControl<Button>("AddBookmarkButton");
+        Assert.NotNull(list);
+        Assert.NotNull(addButton);
+        list!.UpdateLayout();
+        addButton!.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var containers = list.GetRealizedContainers().OfType<ListBoxItem>().ToList();
+        Assert.Equal(2, containers.Count);
+        var unnamed = containers.Single(item => item.DataContext is UserBookmarkViewModel { PageNumber: 1 });
+        var named = containers.Single(item => item.DataContext is UserBookmarkViewModel { PageNumber: 5 });
+
+        var unnamedContent = unnamed
+            .GetVisualDescendants()
+            .OfType<Border>()
+            .Single(border => border.Classes.Contains("bookmarkRowContent"));
+        var namedContent = named
+            .GetVisualDescendants()
+            .OfType<Border>()
+            .Single(border => border.Classes.Contains("bookmarkRowContent"));
+        Assert.Equal(HorizontalAlignment.Stretch, unnamed.HorizontalContentAlignment);
+        Assert.True(
+            unnamedContent.Bounds.Width > list.Bounds.Width - 24,
+            $"bookmark row narrowed to {unnamedContent.Bounds.Width} inside a {list.Bounds.Width} list");
+        Assert.Equal(unnamedContent.Bounds.Width, namedContent.Bounds.Width, 1);
+        Assert.True(addButton.Bounds.Width > list.Bounds.Width - 24);
+
+        var addLabel = addButton
+            .GetVisualDescendants()
+            .OfType<TextBlock>()
+            .Single(block => block.Text == services.Localization.T("L.AddBookmarkLabel"));
+        var unnamedTitle = unnamed
+            .GetVisualDescendants()
+            .OfType<TextBlock>()
+            .Single(block => block.IsVisible && block.Text == pageOne);
+        var namedTitle = named
+            .GetVisualDescendants()
+            .OfType<TextBlock>()
+            .Single(block => block.IsVisible && block.Text == "Chapter 5");
+        var namedPage = named
+            .GetVisualDescendants()
+            .OfType<TextBlock>()
+            .Single(block => block.IsVisible && block.Text == pageFive);
+
+        var addX = addLabel.TranslatePoint(new Point(0, 0), window)!.Value.X;
+        var unnamedX = unnamedTitle.TranslatePoint(new Point(0, 0), window)!.Value.X;
+        var namedX = namedTitle.TranslatePoint(new Point(0, 0), window)!.Value.X;
+        var namedPageX = namedPage.TranslatePoint(new Point(0, 0), window)!.Value.X;
+        Assert.InRange(Math.Abs(addX - unnamedX), 0, 0.5);
+        Assert.InRange(Math.Abs(unnamedX - namedX), 0, 0.5);
+        Assert.InRange(Math.Abs(namedX - namedPageX), 0, 0.5);
+
+        // The generated page title is rendered once; the subtitle is reserved for custom names.
+        Assert.Single(
+            unnamed.GetVisualDescendants().OfType<TextBlock>(),
+            block => block.IsVisible && block.Text == pageOne);
+
+        var rowRoot = unnamed
+            .GetVisualDescendants()
+            .OfType<Border>()
+            .Single(border => border.Name == "ItemRoot");
+        var rowCenter = unnamed
+            .TranslatePoint(new Point(unnamed.Bounds.Width / 2, unnamed.Bounds.Height / 2), window)!.Value;
+        window.MouseMove(rowCenter, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        await Task.Delay(30);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(unnamed.IsPointerOver);
+        Assert.Equal(Color.Parse("#EDE7DD"), Assert.IsType<SolidColorBrush>(rowRoot.Background).Color);
+
+        var remove = unnamed
+            .GetVisualDescendants()
+            .OfType<Button>()
+            .Single(button => button.Classes.Contains("bookmarkRemove"));
+        var removeCenter = remove
+            .TranslatePoint(new Point(remove.Bounds.Width / 2, remove.Bounds.Height / 2), window)!.Value;
+        window.MouseMove(removeCenter, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        await Task.Delay(30);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(remove.IsPointerOver);
+        Assert.True(unnamed.IsPointerOver);
+        Assert.Equal(Color.Parse("#EDE7DD"), Assert.IsType<SolidColorBrush>(rowRoot.Background).Color);
+        var removeChrome = remove
+            .GetVisualDescendants()
+            .OfType<ContentPresenter>()
+            .Single(presenter => presenter.Name == "PART_ContentPresenter");
+        Assert.Equal(Color.Parse("#F8E2DD"), Assert.IsType<SolidColorBrush>(removeChrome.Background).Color);
+
+        Assert.True(unnamed.Focus(NavigationMethod.Tab, KeyModifiers.None));
+        Dispatcher.UIThread.RunJobs();
+        var focusRing = unnamed
+            .GetVisualDescendants()
+            .OfType<Border>()
+            .Single(border => border.Name == "FocusRing");
+        Assert.True(focusRing.IsVisible);
+        Assert.Equal(Color.Parse("#E3563B"), Assert.IsType<SolidColorBrush>(focusRing.BorderBrush).Color);
+
+        Assert.True(named.Focus(NavigationMethod.Tab, KeyModifiers.None));
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        await Task.Delay(30);
+        Assert.Equal(5, viewModel.CurrentPage);
+
+        window.Close();
     }
     /// <summary>The logo in the toolbar is the way back to the welcome screen.</summary>
     [AvaloniaFact]

@@ -20,6 +20,18 @@ semantic versioning once it reaches 1.0.
   undoable, `Esc` clears a selection and leaves a tool before exiting, and an exit message
   reports how many temporary strokes were cleared.
 
+### Changed
+
+- The bookmark sidebar is now a left-aligned index instead of inheriting the centered
+  thumbnail rail. Rows share one text axis, have a light hover/pressed/focus treatment, and
+  show a drag lift plus a 2px insertion line for the drop target. The add action is a quiet
+  34px outlined row with its own `Ctrl+D` keycap; the empty state explains how to add the
+  first bookmark.
+- Generated page names are no longer repeated: an unnamed bookmark shows `第 N 页` / `Page N`
+  once, while a renamed bookmark shows its name above a smaller page subtitle. Bookmark
+  titles, the sidebar and the cross-document overview follow a language switch, including
+  generated page names saved by older builds.
+
 ### Fixed
 
 - Page-space conversions now include the origin of the visible media/crop box. Text selection,

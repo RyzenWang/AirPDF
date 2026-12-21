@@ -618,6 +618,80 @@ public sealed class MainWindowViewModelTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task BookmarkRow_ShowsTheGeneratedPageLabelOnceUntilNamed()
+    {
+        using var context = new TestContext();
+        await context.ViewModel.OpenPathAsync(SamplePath);
+        context.ViewModel.AddBookmarkCommand.Execute(null);
+
+        var unnamed = Assert.Single(context.ViewModel.Bookmarks);
+        Assert.False(unnamed.HasPageSubtitle);
+        Assert.Equal(context.Services.Localization.Format("L.BookmarkPageFormat", 1), unnamed.Title);
+        Assert.Equal(string.Empty, unnamed.PageSubtitle);
+
+        context.Dialog.NextText = "配置 VI 以保存数据";
+        await context.ViewModel.RenameBookmarkCommand.ExecuteAsync(unnamed);
+
+        var named = Assert.Single(context.ViewModel.Bookmarks);
+        Assert.True(named.HasPageSubtitle);
+        Assert.Equal("配置 VI 以保存数据", named.Title);
+        Assert.Equal(context.Services.Localization.Format("L.BookmarkPageFormat", 1), named.PageSubtitle);
+        Assert.Equal("配置 VI 以保存数据", named.Label);
+    }
+
+    [AvaloniaFact]
+    public async Task BookmarkRow_RecognisesBothLegacyGeneratedPageNames()
+    {
+        using var context = new TestContext();
+        await context.ViewModel.OpenPathAsync(SamplePath);
+        context.ViewModel.UpdateCurrentPageFromScroll(pageNumber: 4, pageOffset: 0);
+        context.ViewModel.AddBookmarkCommand.Execute(null);
+        var bookmark = Assert.Single(context.ViewModel.Bookmarks);
+
+        // An older Chinese build saved the page name without spaces; it is still not a
+        // custom title after the interface is switched to English.
+        context.Dialog.NextText = "第4页";
+        await context.ViewModel.RenameBookmarkCommand.ExecuteAsync(bookmark);
+        context.Services.Localization.Apply(LocalizationService.English);
+
+        var switched = Assert.Single(context.ViewModel.Bookmarks);
+        Assert.Equal("Page 4", switched.Title);
+        Assert.False(switched.HasPageSubtitle);
+        Assert.Equal(string.Empty, switched.PageSubtitle);
+    }
+
+    [AvaloniaFact]
+    public async Task BookmarkLanguageSwitch_RefreshesRowsAndOverview()
+    {
+        using var context = new TestContext();
+        await context.ViewModel.OpenPathAsync(SamplePath);
+        context.ViewModel.AddBookmarkCommand.Execute(null);
+        Assert.Equal("Page 1", Assert.Single(context.ViewModel.Bookmarks).Title);
+        Assert.Equal("Page 1", Assert.Single(context.ViewModel.AllBookmarks).Title);
+
+        context.Services.Localization.Apply(LocalizationService.ChineseSimplified);
+
+        var unnamed = Assert.Single(context.ViewModel.Bookmarks);
+        Assert.Equal("第 1 页", unnamed.Title);
+        Assert.False(unnamed.HasPageSubtitle);
+        Assert.Equal("第 1 页", Assert.Single(context.ViewModel.AllBookmarks).Title);
+
+        context.Dialog.NextText = "Chapter 1";
+        await context.ViewModel.RenameBookmarkCommand.ExecuteAsync(unnamed);
+
+        context.Services.Localization.Apply(LocalizationService.English);
+
+        var named = Assert.Single(context.ViewModel.Bookmarks);
+        Assert.Equal("Page 1", named.PageSubtitle);
+        Assert.Equal("Chapter 1", named.Title);
+        var overview = Assert.Single(context.ViewModel.AllBookmarks);
+        Assert.Equal("Chapter 1", overview.Title);
+        Assert.Equal(
+            context.Services.Localization.Format("L.BookmarkInFile", "sample.pdf", 1),
+            overview.Subtitle);
+    }
+
+    [AvaloniaFact]
     public async Task RemoveBookmark_ClearsTheSidebarAndTheStoredEntry()
     {
         using var context = new TestContext();

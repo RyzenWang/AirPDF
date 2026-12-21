@@ -1403,10 +1403,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         var describe = (Func<string, int, string>)((fileName, page) =>
             _localization.Format("L.BookmarkInFile", fileName, page));
+        var pageLabel = (Func<int, string>)(page =>
+            _localization.Format("L.BookmarkPageFormat", page));
 
         AllBookmarks = _settingsService
             .GetAllBookmarks(_settings)
-            .Select(entry => new BookmarkOverviewViewModel(entry, describe))
+            .Select(entry => new BookmarkOverviewViewModel(entry, describe, pageLabel))
             .ToList();
     }
 
@@ -5435,6 +5437,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         foreach (var page in Pages)
         {
             page.RefreshLanguage();
+        }
+
+        if (IsDocumentOpen)
+        {
+            LoadBookmarks(FilePath);
+            RefreshAllBookmarks();
         }
 
         SetSearchSummary();

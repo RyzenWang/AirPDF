@@ -788,6 +788,165 @@
     <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
   </Style>
 
+  <!-- Bookmarks are a flat, left-aligned index, not a thumbnail rail. The item
+       template stretches to the sidebar, while the hover/focus backgrounds and
+       drag insert line stay inside the same rounded row outline. -->
+  <Style Selector="ListBox.bookmarkList">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0,0,0,12" />
+  </Style>
+  <Style Selector="ListBox.bookmarkList ListBoxItem">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid Background="Transparent">
+          <Border Name="ItemRoot"
+                  Margin="6,0,6,2"
+                  Background="{TemplateBinding Background}"
+                  CornerRadius="10">
+            <ContentPresenter Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalContentAlignment="Stretch"
+                              VerticalContentAlignment="Stretch" />
+          </Border>
+          <Border Name="FocusRing"
+                  Margin="6,0,6,2"
+                  BorderBrush="{DynamicResource AccentBrush}"
+                  BorderThickness="2"
+                  CornerRadius="10"
+                  IsHitTestVisible="False"
+                  IsVisible="False" />
+          <Border Name="DropBefore"
+                  Height="2"
+                  Margin="16,-1,16,0"
+                  VerticalAlignment="Top"
+                  CornerRadius="1"
+                  Background="{DynamicResource AccentBrush}"
+                  IsHitTestVisible="False"
+                  IsVisible="False" />
+          <Border Name="DropAfter"
+                  Height="2"
+                  Margin="16,0,16,-1"
+                  VerticalAlignment="Bottom"
+                  CornerRadius="1"
+                  Background="{DynamicResource AccentBrush}"
+                  IsHitTestVisible="False"
+                  IsVisible="False" />
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ListBox.bookmarkList ListBoxItem:pointerover /template/ Border#ItemRoot">
+    <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+  </Style>
+  <Style Selector="ListBox.bookmarkList ListBoxItem:selected /template/ Border#ItemRoot">
+    <Setter Property="Background" Value="{DynamicResource SurfacePressedBrush}" />
+  </Style>
+  <Style Selector="ListBox.bookmarkList ListBoxItem:focus-visible /template/ Border#FocusRing">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="ListBox.bookmarkList ListBoxItem.dragging /template/ Border#ItemRoot">
+    <Setter Property="Opacity" Value="0.42" />
+  </Style>
+  <Style Selector="ListBox.bookmarkList ListBoxItem.dropBefore /template/ Border#DropBefore">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="ListBox.bookmarkList ListBoxItem.dropAfter /template/ Border#DropAfter">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+
+  <Style Selector="Button.bookmarkAdd">
+    <Setter Property="Height" Value="34" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Margin" Value="6,0,6,8" />
+    <Setter Property="Padding" Value="7,0,8,0" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+  </Style>
+  <Style Selector="Button.bookmarkAdd:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+  </Style>
+  <Style Selector="Button.bookmarkAdd:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+  </Style>
+  <Style Selector="Button.bookmarkAdd:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
+  <Style Selector="Path.bookmarkRibbon">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="StrokeThickness" Value="1.8" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="Opacity" Value="0.72" />
+  </Style>
+  <Style Selector="ListBox.bookmarkList ListBoxItem:pointerover Path.bookmarkRibbon">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="ListBox.bookmarkList ListBoxItem:focus-visible Path.bookmarkRibbon">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <Style Selector="Button.bookmarkRemove">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Opacity" Value="0.62" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+  </Style>
+  <Style Selector="Path.bookmarkRemoveIcon">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Stroke" Value="{DynamicResource TextTertiaryBrush}" />
+    <Setter Property="StrokeThickness" Value="1.9" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="Stretch" Value="Uniform" />
+  </Style>
+  <Style Selector="ListBox.bookmarkList ListBoxItem:pointerover Button.bookmarkRemove">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="ListBox.bookmarkList ListBoxItem:pointerover Path.bookmarkRemoveIcon">
+    <Setter Property="Stroke" Value="{DynamicResource TextSecondaryBrush}" />
+  </Style>
+  <Style Selector="Button.bookmarkRemove:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}" />
+  </Style>
+  <Style Selector="Button.bookmarkRemove:pointerover Path.bookmarkRemoveIcon">
+    <Setter Property="Stroke" Value="{DynamicResource DangerBrush}" />
+  </Style>
+  <Style Selector="Button.bookmarkRemove:focus-visible">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Button.bookmarkRemove:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
   <Style Selector="ListBox.searchResults">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />

@@ -855,40 +855,69 @@
 
             <!-- Bookmarks the reader created, as opposed to the document's own outline. -->
             <Grid IsVisible="{Binding IsBookmarksTabSelected}" RowDefinitions="Auto,*">
-              <Button Grid.Row="0"
-                      Classes="soft"
-                      Margin="12,4,12,8"
-                      HorizontalAlignment="Stretch"
-                      HorizontalContentAlignment="Center"
+              <Button x:Name="AddBookmarkButton"
+                      Grid.Row="0"
+                      Classes="bookmarkAdd"
                       Command="{Binding AddBookmarkCommand}"
                       ToolTip.Tip="{DynamicResource L.AddBookmark}"
                       AutomationProperties.Name="{DynamicResource L.AddBookmark}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Path Classes="icon small" Data="{StaticResource IconPlus}" />
-                  <TextBlock Text="{DynamicResource L.AddBookmark}" VerticalAlignment="Center" />
-                </StackPanel>
+                <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                  <Border Width="20"
+                          Height="20"
+                          CornerRadius="6"
+                          Background="{DynamicResource AccentSoftBrush}">
+                    <Path Data="{StaticResource IconPlus}"
+                          Width="12"
+                          Height="12"
+                          Stroke="{DynamicResource AccentBrush}"
+                          StrokeThickness="2.2"
+                          StrokeLineCap="Round"
+                          StrokeJoin="Round"
+                          Stretch="Uniform"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center" />
+                  </Border>
+                  <TextBlock Grid.Column="1"
+                             Text="{DynamicResource L.AddBookmarkLabel}"
+                             FontSize="12.5"
+                             FontWeight="SemiBold"
+                             VerticalAlignment="Center" />
+                  <Border Grid.Column="2"
+                          VerticalAlignment="Center"
+                          Padding="5,3"
+                          CornerRadius="5"
+                          BorderThickness="1"
+                          BorderBrush="{DynamicResource BorderBrush}"
+                          Background="{DynamicResource SurfaceAltBrush}">
+                    <TextBlock Text="Ctrl+D"
+                               FontSize="10"
+                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                  </Border>
+                </Grid>
               </Button>
 
               <ListBox x:Name="BookmarkList"
                        Grid.Row="1"
-                       Classes="thumbnailList"
+                       Classes="bookmarkList"
                        ItemsSource="{Binding Bookmarks}"
-                       Margin="6,0,6,12"
+                       Margin="0,0,0,12"
                        DragDrop.AllowDrop="True"
                        DragDrop.DragOver="OnBookmarkDragOver"
+                       DragDrop.DragLeave="OnBookmarkDragLeave"
                        DragDrop.Drop="OnBookmarkDrop"
                        AutomationProperties.Name="{DynamicResource L.BookmarksList}"
                        SelectionChanged="OnBookmarkListSelectionChanged">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:UserBookmarkViewModel">
-                    <Grid ColumnDefinitions="*,Auto,Auto"
-                          Height="30"
-                          Background="Transparent"
-                          PointerPressed="OnBookmarkPointerPressed"
-                          PointerMoved="OnBookmarkPointerMoved"
-                          DoubleTapped="OnRenameBookmarkClick"
-                          ToolTip.Tip="{DynamicResource L.RenameBookmark}">
-                      <Grid.ContextMenu>
+                    <Border Classes="bookmarkRowContent"
+                            Padding="8,6"
+                            MinHeight="39"
+                            Background="Transparent"
+                            PointerPressed="OnBookmarkPointerPressed"
+                            PointerMoved="OnBookmarkPointerMoved"
+                            DoubleTapped="OnRenameBookmarkClick"
+                            AutomationProperties.Name="{Binding AccessibleName}">
+                      <Border.ContextMenu>
                         <ContextMenu>
                           <MenuItem Header="{DynamicResource L.RenameBookmark}"
                                     Click="OnRenameBookmarkClick"
@@ -904,29 +933,39 @@
                                     Click="OnRemoveBookmarkClick"
                                     Tag="{Binding}" />
                         </ContextMenu>
-                      </Grid.ContextMenu>
-                      <TextBlock Text="{Binding Label}"
-                                 FontSize="12.5"
-                                 TextTrimming="CharacterEllipsis"
-                                 VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="1"
-                                 Text="{Binding PageLabel}"
-                                 Classes="pageNumber"
-                                 VerticalAlignment="Center"
-                                 Margin="8,0" />
-                      <Button Grid.Column="2"
-                              Classes="icon"
-                              Width="20"
-                              Height="20"
-                              MinHeight="20"
-                              Padding="0"
-                              Click="OnRemoveBookmarkClick"
-                              Tag="{Binding}"
-                              ToolTip.Tip="{DynamicResource L.RemoveBookmark}"
-                              AutomationProperties.Name="{DynamicResource L.RemoveBookmark}">
-                        <Path Classes="icon small" Data="{StaticResource IconClose}" />
-                      </Button>
-                    </Grid>
+                      </Border.ContextMenu>
+                      <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
+                        <Path Grid.Column="0"
+                              Classes="icon bookmarkRibbon"
+                              Data="{StaticResource IconBookmark}"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Spacing="1"
+                                    ToolTip.Tip="{Binding Title}">
+                          <TextBlock Text="{Binding Title}"
+                                     FontSize="12.5"
+                                     FontWeight="SemiBold"
+                                     LineHeight="18"
+                                     TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding PageSubtitle}"
+                                     IsVisible="{Binding HasPageSubtitle}"
+                                     FontSize="10.5"
+                                     FontWeight="Medium"
+                                     LineHeight="14"
+                                     Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                        <Button Grid.Column="2"
+                                Classes="bookmarkRemove"
+                                Click="OnRemoveBookmarkClick"
+                                Tag="{Binding}"
+                                ToolTip.Tip="{DynamicResource L.RemoveBookmark}"
+                                AutomationProperties.Name="{DynamicResource L.RemoveBookmark}">
+                          <Path Classes="icon bookmarkRemoveIcon" Data="{StaticResource IconClose}" />
+                        </Button>
+                      </Grid>
+                    </Border>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
@@ -934,16 +973,23 @@
               <StackPanel Grid.Row="1"
                           IsVisible="{Binding HasNoBookmarks}"
                           HorizontalAlignment="Center"
-                          VerticalAlignment="Center"
+                          VerticalAlignment="Top"
                           Spacing="9"
-                          Margin="26">
+                          Margin="24,74,24,24">
                 <Border Width="42" Height="42" CornerRadius="11" Background="{DynamicResource SurfaceBrush}">
-                  <Path Classes="icon muted" Data="{StaticResource IconPlus}" />
+                  <Path Classes="icon muted" Data="{StaticResource IconBookmark}" />
                 </Border>
                 <TextBlock Text="{DynamicResource L.NoBookmarks}"
                            Classes="caption"
                            HorizontalAlignment="Center"
                            TextAlignment="Center" />
+                <TextBlock Text="{DynamicResource L.NoBookmarksHint}"
+                           FontSize="10.5"
+                           LineHeight="16"
+                           Foreground="{DynamicResource TextTertiaryBrush}"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap" />
               </StackPanel>
             </Grid>
 
