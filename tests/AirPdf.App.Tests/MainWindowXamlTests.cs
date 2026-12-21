@@ -263,6 +263,7 @@ public sealed class MainWindowXamlTests : IDisposable
             "TabCloseBrush", "StatusBackgroundBrush",
             "SidebarBackgroundBrush", "SurfaceBrush", "SurfaceAltBrush", "SurfaceHoverBrush",
             "SurfacePressedBrush", "PagePlaceholderBrush", "BorderBrush", "BorderStrongBrush",
+            "DialogFrameBorderBrush",
             "TextPrimaryBrush", "TextSecondaryBrush", "TextTertiaryBrush", "InverseTextBrush",
             "AccentBrush", "AccentHoverBrush", "AccentSoftBrush", "AccentTextBrush",
             "TealBrush", "TealSoftBrush", "ShadowBrush", "PageShadowBrush", "OverlayScrimBrush",

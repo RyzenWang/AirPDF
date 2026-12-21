@@ -1,9 +1,16 @@
 using AirPdf.App.Services;
 using AirPdf.App.Views;
 using AirPdf.Core.Printing;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Xunit;
 
 namespace AirPdf.App.Tests;
@@ -192,6 +199,126 @@ public sealed class PrintDialogTests : IDisposable
         {
             dialog.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public void Dialog_UsesTheManagedTitleBarWithOneCloseAction()
+    {
+        var dialog = new PrintDialog(
+            new PrintJobRequest(SamplePath, "sample.pdf", 8),
+            _localization,
+            new FakeHost());
+        dialog.Show();
+
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(
+                dialog.FindControl<ComboBox>("PrinterBox"),
+                dialog.FocusManager?.GetFocusedElement());
+            var titleBar = dialog.FindControl<Border>("PrintTitleBar");
+            var close = dialog.FindControl<Button>("TitleBarCloseButton");
+            var documentName = dialog.FindControl<TextBlock>("DocumentNameText");
+            Assert.NotNull(titleBar);
+            Assert.NotNull(close);
+            Assert.NotNull(documentName);
+            Assert.Equal("sample.pdf", documentName!.Text);
+            Assert.Equal(_localization.T("L.Print"), dialog.Title);
+            Assert.False(dialog.CanMinimize);
+            Assert.False(dialog.CanMaximize);
+            Assert.True(dialog.CanResize);
+            var titleButtons = titleBar!.GetVisualDescendants().OfType<Button>().ToList();
+            Assert.Single(titleButtons);
+            Assert.Same(close, titleButtons[0]);
+
+            if (OperatingSystem.IsWindows())
+            {
+                dialog.UpdateLayout();
+                Assert.True(titleBar.IsVisible);
+                Assert.Equal(44, titleBar.Bounds.Height);
+                Assert.Equal(46, close!.Bounds.Width);
+                Assert.Equal(32, close.Bounds.Height);
+                Assert.Equal(SystemDecorations.None, dialog.SystemDecorations);
+                Assert.False(dialog.ExtendClientAreaToDecorationsHint);
+                Assert.Contains(WindowTransparencyLevel.Transparent, dialog.TransparencyLevelHint);
+                Assert.Equal(1160, dialog.Width);
+                Assert.Equal(924, dialog.Height);
+                Assert.Equal(1020, dialog.MinWidth);
+                Assert.Equal(784, dialog.MinHeight);
+
+                var surface = dialog.FindControl<Border>("DialogSurface")!;
+                var shadow = dialog.FindControl<Border>("DialogShadow")!;
+                var outline = dialog.FindControl<Border>("DialogOutline")!;
+                Assert.Equal(new Thickness(80), surface.Margin);
+                Assert.Equal(new Thickness(1), surface.BorderThickness);
+                Assert.Equal(new CornerRadius(12), surface.CornerRadius);
+                var frameBrush = Assert.IsAssignableFrom<ISolidColorBrush>(surface.BorderBrush);
+                Assert.Equal(Color.Parse("#A99E8B"), frameBrush.Color);
+                Assert.Equal(new Thickness(80), outline.Margin);
+                Assert.Equal(new Thickness(1), outline.BorderThickness);
+                Assert.Equal(new CornerRadius(12), outline.CornerRadius);
+                Assert.False(outline.IsHitTestVisible);
+                Assert.Equal(new Thickness(80), shadow.Margin);
+                Assert.Equal(new CornerRadius(12), shadow.CornerRadius);
+                Assert.Equal(2, shadow.BoxShadow.Count);
+                Assert.False(shadow.IsHitTestVisible);
+                Assert.True(dialog.FindControl<Grid>("ResizeGripLayer")!.IsVisible);
+                Assert.Equal(8, dialog.FindControl<Grid>("ResizeGripLayer")!.Children.OfType<Border>().Count());
+
+                // The task is first; the caption close button trails the normal dialog
+                // controls, just like a native caption button would.
+                Control? previous = null;
+                var reachedClose = false;
+                for (var i = 0; i < 20; i++)
+                {
+                    dialog.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+                    Dispatcher.UIThread.RunJobs();
+                    var focused = dialog.FocusManager?.GetFocusedElement() as Control;
+                    if (ReferenceEquals(focused, close))
+                    {
+                        Assert.Same(dialog.FindControl<Button>("PrintButton"), previous);
+                        var chrome = close.GetVisualDescendants()
+                            .OfType<ContentPresenter>()
+                            .Single(presenter => presenter.Name == "PART_ContentPresenter");
+                        Assert.Equal(new Thickness(2), chrome.BorderThickness);
+                        dialog.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+                        Dispatcher.UIThread.RunJobs();
+                        Assert.Same(
+                            dialog.FindControl<ComboBox>("PrinterBox"),
+                            dialog.FocusManager?.GetFocusedElement());
+                        reachedClose = true;
+                        break;
+                    }
+
+                    previous = focused;
+                }
+
+                Assert.True(reachedClose, "the title-bar close button was not reachable by Tab");
+            }
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Dialog_TitleBarCloseButtonClosesWithoutPrinting()
+    {
+        var dialog = new PrintDialog(
+            new PrintJobRequest(SamplePath, "sample.pdf", 8),
+            _localization,
+            new FakeHost());
+        dialog.Show();
+        var closed = false;
+        dialog.Closed += (_, _) => closed = true;
+
+        var close = dialog.FindControl<Button>("TitleBarCloseButton")!;
+        close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, close));
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(dialog.IsVisible);
+        Assert.True(closed);
     }
 
     private static async Task WaitAsync(Func<bool> condition, string? because = null, int timeoutMs = 20_000)

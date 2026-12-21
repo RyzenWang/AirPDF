@@ -7,6 +7,8 @@
         MinWidth="860"
         MinHeight="580"
         CanResize="True"
+        CanMinimize="False"
+        CanMaximize="False"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource SurfaceBrush}"
@@ -36,10 +38,107 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource AccentHoverBrush}" />
     </Style>
+    <Style Selector="Button.printTitleClose:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
   </Window.Styles>
 
-  <Grid RowDefinitions="*,Auto">
-    <Grid Grid.Row="0" ColumnDefinitions="340,*">
+  <!-- On Windows the dialog is a transparent shadow host: DialogShadow carries the
+       outside BoxShadow while DialogSurface is the clipped, visible rounded frame. -->
+  <Panel x:Name="DialogShadowLayer" Background="Transparent">
+    <Border x:Name="DialogShadow"
+            Margin="0"
+            Background="Transparent"
+            BorderThickness="0"
+            CornerRadius="0"
+            IsHitTestVisible="False" />
+    <Border x:Name="DialogSurface"
+            Margin="0"
+            Background="{DynamicResource SurfaceBrush}"
+            BorderBrush="{DynamicResource DialogFrameBorderBrush}"
+            BorderThickness="0"
+            CornerRadius="0"
+            ClipToBounds="True">
+      <Grid RowDefinitions="Auto,*,Auto">
+    <!-- The Windows title bar is replaced by this 44px row, the same height as the
+         reader's TabStrip. Only close is offered: a print dialog has no useful
+         minimized or maximized state. -->
+    <Border x:Name="PrintTitleBar"
+            Grid.Row="0"
+            Height="44"
+            IsVisible="False"
+            Background="{DynamicResource TabBarBackgroundBrush}"
+            BorderBrush="{DynamicResource BorderBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="12,0,0,0"
+            PointerPressed="OnTitleBarPointerPressed">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
+        <Border Width="28"
+                Height="28"
+                CornerRadius="7"
+                Background="{DynamicResource AccentBrush}"
+                VerticalAlignment="Center">
+          <Path Data="{StaticResource IconPlane}"
+                Fill="White"
+                Width="16"
+                Height="16"
+                Stretch="Uniform"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center" />
+        </Border>
+        <TextBlock Grid.Column="1"
+                   Text="AirPDF"
+                   Margin="9,0,0,0"
+                   FontSize="14.5"
+                   FontWeight="Bold"
+                   LetterSpacing="-0.2"
+                   VerticalAlignment="Center" />
+        <Border Grid.Column="2"
+                Width="1"
+                Height="18"
+                Margin="12,0"
+                Background="{DynamicResource BorderBrush}"
+                VerticalAlignment="Center" />
+        <Grid Grid.Column="3"
+              ColumnDefinitions="Auto,*"
+              ColumnSpacing="6"
+              Margin="0,0,12,0"
+              VerticalAlignment="Center">
+          <Path Data="{StaticResource IconDocumentTab}"
+                Width="13"
+                Height="13"
+                Stroke="{DynamicResource TextSecondaryBrush}"
+                StrokeThickness="1.8"
+                StrokeLineCap="Round"
+                StrokeJoin="Round"
+                Stretch="Uniform"
+                VerticalAlignment="Center" />
+          <TextBlock x:Name="DocumentNameText"
+                     Grid.Column="1"
+                     FontSize="11.5"
+                     Foreground="{DynamicResource TextSecondaryBrush}"
+                     TextTrimming="CharacterEllipsis"
+                     VerticalAlignment="Center" />
+        </Grid>
+        <Button x:Name="TitleBarCloseButton"
+                Grid.Column="4"
+                Classes="windowControl windowClose printTitleClose"
+                VerticalAlignment="Center"
+                TabIndex="500"
+                FocusAdorner="{x:Null}"
+                Click="OnCancelClick"
+                ToolTip.Tip="{DynamicResource L.CloseWindow}"
+                AutomationProperties.Name="{DynamicResource L.CloseWindow}">
+          <Path Classes="windowGlyph"
+                Data="{StaticResource IconClose}"
+                Width="11"
+                Height="11" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="340,*">
       <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="26,22,22,20" Spacing="0">
           <TextBlock x:Name="HeadingText" Classes="h2" Text="Print" />
@@ -155,7 +254,7 @@
       </Border>
     </Grid>
 
-    <Border Grid.Row="1"
+    <Border Grid.Row="2"
             BorderBrush="{DynamicResource BorderBrush}"
             BorderThickness="0,1,0,0"
             Background="{DynamicResource SurfaceBrush}"
@@ -185,5 +284,81 @@
         </StackPanel>
       </Grid>
     </Border>
-  </Grid>
+
+        <!-- Manual resize grips for the transparent, system-chrome-free window. -->
+        <Grid x:Name="ResizeGripLayer"
+              Grid.RowSpan="3"
+              Panel.ZIndex="50"
+              IsVisible="False">
+          <Border Width="6"
+                  HorizontalAlignment="Left"
+                  VerticalAlignment="Stretch"
+                  Background="Transparent"
+                  Cursor="SizeWestEast"
+                  Tag="West"
+                  PointerPressed="OnResizeGripPointerPressed" />
+          <Border Width="6"
+                  HorizontalAlignment="Right"
+                  VerticalAlignment="Stretch"
+                  Background="Transparent"
+                  Cursor="SizeWestEast"
+                  Tag="East"
+                  PointerPressed="OnResizeGripPointerPressed" />
+          <Border Height="6"
+                  HorizontalAlignment="Stretch"
+                  VerticalAlignment="Top"
+                  Background="Transparent"
+                  Cursor="SizeNorthSouth"
+                  Tag="North"
+                  PointerPressed="OnResizeGripPointerPressed" />
+          <Border Height="6"
+                  HorizontalAlignment="Stretch"
+                  VerticalAlignment="Bottom"
+                  Background="Transparent"
+                  Cursor="SizeNorthSouth"
+                  Tag="South"
+                  PointerPressed="OnResizeGripPointerPressed" />
+          <Border Width="10"
+                  Height="10"
+                  HorizontalAlignment="Left"
+                  VerticalAlignment="Top"
+                  Background="Transparent"
+                  Cursor="TopLeftCorner"
+                  Tag="NorthWest"
+                  PointerPressed="OnResizeGripPointerPressed" />
+          <Border Width="10"
+                  Height="10"
+                  HorizontalAlignment="Right"
+                  VerticalAlignment="Top"
+                  Background="Transparent"
+                  Cursor="TopRightCorner"
+                  Tag="NorthEast"
+                  PointerPressed="OnResizeGripPointerPressed" />
+          <Border Width="10"
+                  Height="10"
+                  HorizontalAlignment="Left"
+                  VerticalAlignment="Bottom"
+                  Background="Transparent"
+                  Cursor="BottomLeftCorner"
+                  Tag="SouthWest"
+                  PointerPressed="OnResizeGripPointerPressed" />
+          <Border Width="10"
+                  Height="10"
+                  HorizontalAlignment="Right"
+                  VerticalAlignment="Bottom"
+                  Background="Transparent"
+                  Cursor="BottomRightCorner"
+                  Tag="SouthEast"
+                  PointerPressed="OnResizeGripPointerPressed" />
+        </Grid>
+      </Grid>
+    </Border>
+    <!-- Drawn above the clipped surface so the border is not clipped at the rounded corners. -->
+    <Border x:Name="DialogOutline"
+            Margin="0"
+            BorderBrush="{DynamicResource DialogFrameBorderBrush}"
+            BorderThickness="0"
+            CornerRadius="0"
+            IsHitTestVisible="False" />
+  </Panel>
 </Window>

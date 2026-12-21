@@ -18,6 +18,7 @@
       <SolidColorBrush x:Key="PagePlaceholderBrush" Color="#F3EFE7" />
       <SolidColorBrush x:Key="BorderBrush" Color="#DED7CB" />
       <SolidColorBrush x:Key="BorderStrongBrush" Color="#C7BEB0" />
+      <SolidColorBrush x:Key="DialogFrameBorderBrush" Color="#A99E8B" />
       <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1D232C" />
       <SolidColorBrush x:Key="TextSecondaryBrush" Color="#69645C" />
       <SolidColorBrush x:Key="TextTertiaryBrush" Color="#9A9286" />
@@ -67,6 +68,7 @@
       <SolidColorBrush x:Key="PagePlaceholderBrush" Color="#242B34" />
       <SolidColorBrush x:Key="BorderBrush" Color="#2C343E" />
       <SolidColorBrush x:Key="BorderStrongBrush" Color="#43505D" />
+      <SolidColorBrush x:Key="DialogFrameBorderBrush" Color="#5B6875" />
       <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F3EFE6" />
       <SolidColorBrush x:Key="TextSecondaryBrush" Color="#ABA49A" />
       <SolidColorBrush x:Key="TextTertiaryBrush" Color="#7B756D" />

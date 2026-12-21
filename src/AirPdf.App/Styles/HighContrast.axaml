@@ -26,6 +26,7 @@
   <SolidColorBrush x:Key="PagePlaceholderBrush" Color="#000000" />
   <SolidColorBrush x:Key="BorderBrush" Color="#FFFFFF" />
   <SolidColorBrush x:Key="BorderStrongBrush" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="DialogFrameBorderBrush" Color="#FFFFFF" />
   <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFFFFF" />
   <SolidColorBrush x:Key="TextSecondaryBrush" Color="#FFFFFF" />
   <SolidColorBrush x:Key="TextTertiaryBrush" Color="#E0E0E0" />

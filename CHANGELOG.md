@@ -31,6 +31,14 @@ semantic versioning once it reaches 1.0.
   once, while a renamed bookmark shows its name above a smaller page subtitle. Bookmark
   titles, the sidebar and the cross-document overview follow a language switch, including
   generated page names saved by older builds.
+- The print dialog now uses a 44px AirPDF title bar on Windows instead of the native caption.
+  It shows the document name on the left and only a close button on the right; minimize and
+  maximize are no longer offered, while dragging the bar and resizing the window still work.
+  A transparent, rounded window frame with a two-layer warm shadow lifts the dialog clear of
+  the reader behind it. A stronger warm-gray outline, drawn above the clipped surface, keeps
+  the rounded corners legible; invisible edge grips keep the window resizable. The print
+  settings, preview and footer actions are unchanged, initial focus stays on the printer
+  picker, and the close button follows the main window's hover/pressed treatment.
 
 ### Fixed
 
