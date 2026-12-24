@@ -70,6 +70,13 @@ document.
 - **Continuous, virtualized pages** — only pages near the viewport are decoded. Visible pages
   render before thumbnails, bitmaps are bounded by count and memory, and closing a tab
   releases its PDFium session off the UI thread.
+- **Middle-button autoscroll** — middle-click the reading canvas to place a viewport-fixed
+  anchor. Move above or below it to scroll toward the start or end, with speed rising with
+  distance from the centre line. Left-click (the click is consumed), middle-click again,
+  `Esc`, the wheel, leaving the canvas or losing focus ends the gesture; reaching either end
+  leaves it active so reversing continues. After two seconds without pointer movement while
+  scrolling, the anchor fades out and the page keeps moving; moving more than 2 DIP brings it
+  back.
 - **Windows titlebar, with the tabs in it** — on Windows the 44px workspace bar also carries
   the window controls. Brand, Open, document tabs and minimize/maximize/close share one row;
   the toolbar below is unchanged. Drag the empty area to move the window, double-click it to

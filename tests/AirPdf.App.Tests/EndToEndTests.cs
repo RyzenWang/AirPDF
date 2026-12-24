@@ -2073,6 +2073,128 @@ public sealed class EndToEndTests : IDisposable
     }
 
     /// <summary>
+    /// The full middle-button gesture through Avalonia's real pointer pipeline: middle press
+    /// anchors, moving below it scrolls, two quiet seconds sleep the HUD without stopping the
+    /// scroll, a move wakes it, and Escape ends it.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task MiddleClickAutoscroll_Scrolls_Sleeps_AndWakes()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 1 && document.Pages[0].Image is not null);
+
+        var pages = _window.FindControl<PdfPageList>("PagesList");
+        Assert.NotNull(pages);
+        var viewer = pages!.Viewer;
+        Assert.NotNull(viewer);
+        var hud = _window.FindControl<AutoScrollHud>("AutoScrollOverlay");
+        Assert.NotNull(hud);
+
+        await WaitAsync(() => pages.Bounds.Width > 100 && pages.Bounds.Height > 100 && viewer!.Viewport.Height > 100);
+        _window.UpdateLayout();
+
+        var start = pages.TranslatePoint(
+            new Point(pages.Bounds.Width * 0.55, pages.Bounds.Height * 0.42),
+            _window)!.Value;
+        var down = start + new Vector(0, 120);
+        var session = _window.AutoScrollSession;
+        var before = viewer!.Offset.Y;
+
+        _window.MouseMove(start);
+        _window.MouseDown(start, MouseButton.Middle);
+        _window.MouseUp(start, MouseButton.Middle);
+        await WaitAsync(() => session.IsActive);
+        Assert.True(session.IsActive);
+        Assert.True(hud!.IsVisible);
+        Assert.Equal(AutoScrollDirection.None, session.Direction);
+        var hint = hud.FindControl<Canvas>("HintLayer");
+        Assert.NotNull(hint);
+        Assert.True(hint!.Opacity > 0.5, $"first-use hint should be visible, opacity={hint.Opacity}");
+
+        // A middle press alone must not move the page.
+        await Task.Delay(180);
+        Assert.Equal(before, viewer.Offset.Y, 1);
+
+        _window.MouseMove(down);
+        await WaitAsync(() => session.Direction == AutoScrollDirection.Down);
+        await WaitAsync(() => viewer.Offset.Y > before + 20, 3_000);
+        var anchor = session.Anchor;
+        Assert.False(session.IsHidden);
+
+        // Two seconds of pointer silence hide the HUD but keep the gesture and the page moving.
+        await WaitAsync(() => session.IsHidden, 4_000);
+        Assert.True(session.IsActive);
+        var hiddenAt = viewer.Offset.Y;
+        await WaitAsync(() => viewer.Offset.Y > hiddenAt + 10, 1_500);
+        Assert.True(session.IsActive);
+
+        // Moving beyond the 2 DIP jitter threshold wakes the HUD without moving the anchor.
+        _window.MouseMove(down + new Vector(6, 0));
+        await WaitAsync(() => !session.IsHidden);
+        Assert.Equal(anchor, session.Anchor);
+        Assert.True(session.IsActive);
+
+        // The boundary label is a real localized HUD child, and reaching the bottom wakes it.
+        var maxOffset = Math.Max(0, viewer.Extent.Height - viewer.Viewport.Height);
+        viewer.Offset = new Vector(viewer.Offset.X, maxOffset);
+        await WaitAsync(() => session.Edge == AutoScrollEdge.Bottom);
+        var edgeTag = hud.FindControl<Border>("EdgeTag");
+        var edgeText = hud.FindControl<TextBlock>("EdgeText");
+        Assert.NotNull(edgeTag);
+        Assert.NotNull(edgeText);
+        Assert.True(edgeTag!.IsVisible);
+        Assert.False(string.IsNullOrWhiteSpace(edgeText!.Text));
+        Assert.False(session.IsHidden);
+
+        _window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        await WaitAsync(() => !session.IsActive);
+        Assert.False(session.IsActive);
+        Assert.False(hud.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task MiddleClickAutoscroll_EndsOnWheelAndWhenLeavingTheCanvas()
+    {
+        var document = await OpenSampleAsync();
+        await WaitAsync(() => document.Pages.Count > 1 && document.Pages[0].Image is not null);
+
+        var pages = _window.FindControl<PdfPageList>("PagesList");
+        Assert.NotNull(pages);
+        var viewer = pages!.Viewer;
+        Assert.NotNull(viewer);
+        await WaitAsync(() => pages.Bounds.Width > 100 && pages.Bounds.Height > 100 && viewer!.Viewport.Height > 100);
+        _window.UpdateLayout();
+
+        var start = pages.TranslatePoint(
+            new Point(pages.Bounds.Width * 0.55, pages.Bounds.Height * 0.42),
+            _window)!.Value;
+        var down = start + new Vector(0, 100);
+        var session = _window.AutoScrollSession;
+
+        // A wheel event ends autoscroll and belongs to normal scrolling.
+        _window.MouseMove(start);
+        _window.MouseDown(start, MouseButton.Middle);
+        _window.MouseUp(start, MouseButton.Middle);
+        await WaitAsync(() => session.IsActive);
+        _window.MouseMove(down);
+        await WaitAsync(() => session.Direction == AutoScrollDirection.Down);
+        _window.MouseWheel(down, new Vector(0, -1), RawInputModifiers.None);
+        await WaitAsync(() => !session.IsActive);
+        Assert.False(session.IsActive);
+
+        // Moving the captured pointer out of the reader also ends the gesture.
+        _window.MouseMove(start);
+        _window.MouseDown(start, MouseButton.Middle);
+        _window.MouseUp(start, MouseButton.Middle);
+        await WaitAsync(() => session.IsActive);
+        _window.MouseMove(down);
+        await WaitAsync(() => session.Direction == AutoScrollDirection.Down);
+        _window.MouseMove(pages.TranslatePoint(new Point(-40, pages.Bounds.Height / 2), _window)!.Value);
+        await WaitAsync(() => !session.IsActive);
+        Assert.False(session.IsActive);
+    }
+
+    /// <summary>
     /// Puts keyboard focus where a reader's click puts it: on the page under the pointer. The
     /// list itself is not focusable, so its items are what receive the keys, and focusing one
     /// scrolls it into view - that has to settle before a step is measured.

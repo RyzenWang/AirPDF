@@ -1152,6 +1152,18 @@
           </controls:PdfPageList.ContextMenu>
         </controls:PdfPageList>
 
+        <!-- Middle-button autoscroll: anchored to the viewport and never hit-testable. -->
+        <controls:AutoScrollHud x:Name="AutoScrollOverlay" ZIndex="44" />
+        <TextBlock x:Name="AutoScrollAnnouncement"
+                   Width="1"
+                   Height="1"
+                   HorizontalAlignment="Left"
+                   VerticalAlignment="Top"
+                   Foreground="Transparent"
+                   IsHitTestVisible="False"
+                   Focusable="False"
+                   AutomationProperties.LiveSetting="Polite" />
+
         <!-- Appears over the page as soon as text is selected. -->
         <Border x:Name="SelectionToolbar"
                 Classes="markupToolbar"

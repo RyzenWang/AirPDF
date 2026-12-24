@@ -376,6 +376,31 @@ public sealed class LocalizationService : IDisposable
             ["L.ErrorCloseAborted"] = ("The window could not be closed. Your changes are still open, so nothing was lost; try again.", "无法关闭窗口。修改仍处于打开状态，没有丢失；请重试。"),
             ["L.ExplorerError"] = ("AirPDF could not open the file's folder.", "无法打开文件所在文件夹。"),
             ["L.NavigateBack"] = ("Back to previous position (Alt+Left)", "返回上一个位置（Alt+Left）"),
+            ["L.AutoScrollStarted"] = ("Auto-scroll on", "自动滚动已开启"),
+            ["L.AutoScrollHintMove"] = (
+                "Move up or down — farther is faster",
+                "向上或向下移动鼠标，越远越快"),
+            ["L.AutoScrollHintStop"] = ("Left-click or Esc to stop", "左键或 Esc 停止"),
+            ["L.AutoScrollAtTop"] = ("At document start", "已到文档顶部"),
+            ["L.AutoScrollAtBottom"] = ("At document end", "已到文档底部"),
+            ["L.AutoScrollOn"] = (
+                "Auto-scroll on. Move the pointer above or below the centre line to start.",
+                "自动滚动已开启。向上或向下移动鼠标开始滚动。"),
+            ["L.AutoScrollDown"] = ("Auto-scrolling down.", "正在自动向下滚动。"),
+            ["L.AutoScrollUp"] = ("Auto-scrolling up.", "正在自动向上滚动。"),
+            ["L.AutoScrollHiddenDown"] = (
+                "Auto-scrolling down. Anchor hidden; move the mouse to show it again.",
+                "正在自动向下滚动，锚点已隐藏。移动鼠标可再次显示。"),
+            ["L.AutoScrollHiddenUp"] = (
+                "Auto-scrolling up. Anchor hidden; move the mouse to show it again.",
+                "正在自动向上滚动，锚点已隐藏。移动鼠标可再次显示。"),
+            ["L.AutoScrollAtTopAnnouncement"] = (
+                "At document start. Move down to continue.",
+                "已到文档顶部。向下移动可继续。"),
+            ["L.AutoScrollAtBottomAnnouncement"] = (
+                "At document end. Move up to continue.",
+                "已到文档底部。向上移动可继续。"),
+            ["L.AutoScrollEnded"] = ("Auto-scroll ended.", "自动滚动已结束。"),
             ["L.PageNumberLabel"] = ("Page number", "页码"),
             ["L.ThumbnailsList"] = ("Page thumbnails", "页面缩略图"),
             ["L.OutlineList"] = ("Document outline", "文档目录"),

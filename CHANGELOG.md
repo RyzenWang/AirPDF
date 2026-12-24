@@ -6,6 +6,20 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+### Added
+
+- Middle-button autoscroll in the reading canvas. A middle-click places a 34px anchor fixed to
+  the viewport; moving at least 12 DIP above or below it scrolls toward the start or end, speed
+  rises linearly with distance and is capped at 960 DIP/s. Returning to the middle pauses; left
+  click (consumed, so it cannot select text or hit a link), a second middle-click, `Esc`, the
+  wheel, leaving the canvas, losing focus, zoom/layout changes and tab changes end the gesture.
+  A left click or `Esc` stops it promptly without inertia. Reaching either document end keeps
+  the gesture active and shows a localized boundary label, so reversing continues without
+  another click. While scrolling, two seconds without meaningful pointer movement fade the
+  HUD out and the page keeps moving; moving more than 2 DIP brings the same anchor back. The
+  first activation shows a one-time hint, the HUD follows the light, dark and high-contrast
+  themes, and state changes are announced through a polite live region.
+
 ## [0.9.7] - 2026-12-21
 
 ### Added

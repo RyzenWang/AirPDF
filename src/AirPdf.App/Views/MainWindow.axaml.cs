@@ -189,6 +189,7 @@ public partial class MainWindow : Window
         Opened += OnOpened;
         Closing += OnClosing;
         Closed += OnClosed;
+        InitializeAutoScroll();
     }
 
     private MainWindowViewModel CreateTabViewModel(WindowViewModel host, bool isHome)
@@ -243,6 +244,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        EndAutoScroll();
         CloseMoreMenu(restoreFocus: false);
 
         if (_presentationActive)
@@ -368,6 +370,15 @@ public partial class MainWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (_autoScroll.IsActive &&
+            e.PropertyName is nameof(MainWindowViewModel.IsDocumentOpen)
+                or nameof(MainWindowViewModel.IsTwoPageMode)
+                or nameof(MainWindowViewModel.IsReadingMode)
+                or nameof(MainWindowViewModel.IsTextOverlayVisible))
+        {
+            EndAutoScroll();
+        }
+
         var chromeOrDocumentChanged = e.PropertyName is nameof(MainWindowViewModel.IsChromeVisible)
             or nameof(MainWindowViewModel.IsDocumentOpen)
             or nameof(MainWindowViewModel.IsReadingMode);
@@ -995,6 +1006,7 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        EndAutoScroll();
         _fullscreenHintTimer?.Stop();
         if (_presentationActive)
         {
@@ -1338,6 +1350,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        EndAutoScroll();
         CloseMoreMenu(restoreFocus: false);
         var startPage = Math.Clamp(_viewModel.CurrentPage, 1, _viewModel.PageCount);
         _windowStateBeforePresentation = WindowState;
@@ -1780,6 +1793,7 @@ public partial class MainWindow : Window
 
     private void OnZoomChanged(object? sender, EventArgs e)
     {
+        EndAutoScroll();
         if (_restoringDocument)
         {
             RebuildPageLayout();
@@ -2042,6 +2056,7 @@ public partial class MainWindow : Window
 
     private void OnSearchOpened(object? sender, EventArgs e)
     {
+        EndAutoScroll();
         Dispatcher.UIThread.Post(() =>
         {
             SearchBox.Focus();
@@ -2051,6 +2066,7 @@ public partial class MainWindow : Window
 
     private void OnPagesListSizeChanged(object? sender, SizeChangedEventArgs e)
     {
+        EndAutoScroll();
         UpdateViewport();
         _viewModel?.FitWidthForReadingMode();
     }
@@ -2712,6 +2728,11 @@ public partial class MainWindow : Window
 
     private async void OnSelectionPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        if (HandleAutoScrollPointerPressed(e))
+        {
+            return;
+        }
+
         if (_presentationActive)
         {
             return;
@@ -2942,6 +2963,12 @@ public partial class MainWindow : Window
 
     private void OnSelectionPointerMoved(object? sender, PointerEventArgs e)
     {
+        if (_autoScroll.IsActive)
+        {
+            HandleAutoScrollPointerMoved(e);
+            return;
+        }
+
         if (_presentationActive)
         {
             return;
@@ -3169,6 +3196,12 @@ public partial class MainWindow : Window
     /// </summary>
     private void OnPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
     {
+        if (_autoScroll.IsActive)
+        {
+            EndAutoScroll();
+            return;
+        }
+
         if (_presentationActive)
         {
             return;
@@ -3184,6 +3217,12 @@ public partial class MainWindow : Window
     }
     private void OnSelectionPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
+        if (_autoScroll.IsActive)
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (_presentationActive)
         {
             return;
@@ -4472,6 +4511,11 @@ public partial class MainWindow : Window
     }
     private void OnPagesPointerWheel(object? sender, PointerWheelEventArgs e)
     {
+        if (_autoScroll.IsActive)
+        {
+            EndAutoScroll();
+        }
+
         if (_presentationActive)
         {
             e.Handled = true;
@@ -4497,6 +4541,11 @@ public partial class MainWindow : Window
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
+        if (HandleAutoScrollKeyDown(e))
+        {
+            return;
+        }
+
         if (_presentationActive)
         {
             // The overlay owns all presentation keys. When its interval popover is open
